@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/auth';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 import ProductListTable from '@/components/ProductListTable';
 
 export const dynamic = 'force-dynamic';
@@ -8,8 +9,8 @@ export default async function AdminProductsPage() {
   // Protect route
   await requireAdmin();
 
-  // Load all products and categories from PostgreSQL
-  const [products, categories] = await Promise.all([
+  // Load all products, categories, and pricing mode from PostgreSQL
+  const [products, categories, pricingConfig] = await Promise.all([
     prisma.product.findMany({
       include: {
         category: true,
@@ -29,6 +30,7 @@ export default async function AdminProductsPage() {
         name: 'asc',
       },
     }),
+    getStorePricingConfig(),
   ]);
 
   return (
@@ -43,7 +45,11 @@ export default async function AdminProductsPage() {
         </p>
       </div>
 
-      <ProductListTable products={products} categories={categories} />
+      <ProductListTable
+        products={products}
+        categories={categories}
+        isFestivalPricingActive={pricingConfig.isFestivalPricingActive}
+      />
     </div>
   );
 }

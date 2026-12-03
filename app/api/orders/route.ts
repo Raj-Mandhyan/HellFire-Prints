@@ -21,12 +21,26 @@ export async function POST(req: NextRequest) {
       // Empty or no JSON body provided
     }
 
-    // Security: Reject any client attempt to supply or manipulate paymentStatus or orderStatus
-    if ('paymentStatus' in body || 'orderStatus' in body) {
-      return NextResponse.json(
-        { error: 'Direct manipulation of paymentStatus or orderStatus is not permitted.' },
-        { status: 400 }
-      );
+    // Security: Reject any client attempt to supply or manipulate statuses or pricing fields
+    const forbiddenFields = [
+      'paymentStatus',
+      'orderStatus',
+      'price',
+      'unitPrice',
+      'subtotal',
+      'total',
+      'discount',
+      'amount',
+      'isFestivalPricingActive',
+      'festivalDiscount',
+    ];
+    for (const field of forbiddenFields) {
+      if (field in body && body[field] !== undefined) {
+        return NextResponse.json(
+          { error: `Direct manipulation of "${field}" is not permitted.` },
+          { status: 400 }
+        );
+      }
     }
 
     // Validate paymentMethod server-side

@@ -7,18 +7,25 @@ import { calculateCustomPosterPrice } from '@/lib/customPosterPricing';
 import {
   getVariantPricing,
   getSizePricing,
-  getDiwaliOfferStatus,
   validateNoFrameSelection,
   MINIMUM_ORDER_VALUE,
 } from '@/lib/pricing';
+import { getStorePricingConfig } from '@/lib/pricing-server';
+import {
+  GARMENT_TYPE_LABELS,
+  GarmentType,
+  isValidPersistedDesignUrl,
+  resolveMerchandiseSizePricing,
+  sanitizePlacement,
+} from '@/lib/merchandise';
 
 export const dynamic = 'force-dynamic';
 
 // GET: Retrieve the cart (authenticated user or guest session)
 export async function GET() {
   try {
-    const now = new Date();
-    const offerStatus = getDiwaliOfferStatus(now);
+    const pricingConfig = await getStorePricingConfig();
+    const { isFestivalPricingActive, festivalLabel, sizePricingDefaults } = pricingConfig;
     const user = await getCurrentUser();
     let cart = null;
 
@@ -40,6 +47,15 @@ export async function GET() {
                 },
               },
               customPoster: true,
+              customMerchandise: {
+                include: {
+                  merchandise: {
+                    include: {
+                      sizes: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -66,6 +82,15 @@ export async function GET() {
                   },
                 },
                 customPoster: true,
+                customMerchandise: {
+                  include: {
+                    merchandise: {
+                      include: {
+                        sizes: true,
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -78,7 +103,7 @@ export async function GET() {
         items: [],
         retailMrpSubtotal: 0,
         originalSubtotal: 0,
-        diwaliDiscount: 0,
+        festivalDiscount: 0,
         mrpSavings: 0,
         subtotal: 0,
         totalSavings: 0,
@@ -86,7 +111,8 @@ export async function GET() {
         minimumOrderValue: MINIMUM_ORDER_VALUE,
         isMinimumOrderMet: false,
         shortfallAmount: MINIMUM_ORDER_VALUE,
-        offerStatus,
+        isFestivalPricingActive,
+        festivalLabel,
       });
     }
 
@@ -94,41 +120,98 @@ export async function GET() {
       let unitPrice = 0;
       let retailMrpUnitPrice = 0;
       let originalUnitPrice = 0;
-      let diwaliUnitPrice = 0;
-      let productName = item.product.title;
-      let productSlug = item.product.slug;
-      let productImage = item.product.images?.[0]?.url || '';
+      let festivalUnitPrice = 0;
+      let productName = item.product?.title || 'Product';
+      let productSlug = item.product?.slug || '';
+      let productImage = item.product?.images?.[0]?.url || '';
       let sizeName = item.variant?.size?.name || 'A4';
       let paperType = item.variant?.paperType || '';
       let stock = item.variant?.stock || 0;
-      let SKU = item.variant?.SKU || item.product.SKU;
+      let SKU = item.variant?.SKU || item.product?.SKU || '';
+      let merchandiseDetails: {
+        productType: string;
+        productTypeLabel: string;
+        color: string;
+        frontDesignUrl: string | null;
+        backDesignUrl: string | null;
+        frontPreviewUrl: string | null;
+        backPreviewUrl: string | null;
+        frontMockupUrl: string;
+        backMockupUrl: string;
+      } | null = null;
 
-      if (item.customPosterId && item.customPoster) {
+      if (item.customMerchandiseId && item.customMerchandise) {
+        const cm = item.customMerchandise;
+        const liveSizeRow = cm.merchandise?.sizes?.find((s) => s.sizeCode === cm.sizeCode);
+        const merchPricing = resolveMerchandiseSizePricing(
+          liveSizeRow ?? {
+            sizeCode: cm.sizeCode,
+            retailMrp: cm.retailMrp,
+            baseSellingPrice: cm.baseSellingPrice,
+            festivalSellingPrice: cm.festivalSellingPrice,
+          },
+          isFestivalPricingActive
+        );
+        unitPrice = merchPricing.effectivePrice;
+        retailMrpUnitPrice = merchPricing.retailMrp;
+        originalUnitPrice = merchPricing.baseSellingPrice;
+        festivalUnitPrice = merchPricing.festivalSellingPrice;
+
+        const typeLabel =
+          GARMENT_TYPE_LABELS[cm.productType as GarmentType] || cm.merchandise?.name || 'Custom Apparel';
+        productName = cm.merchandise?.name || `Custom Black ${typeLabel}`;
+        productSlug = 'merchandise';
+        productImage =
+          cm.frontPreviewUrl ||
+          cm.backPreviewUrl ||
+          cm.merchandise?.frontMockupUrl ||
+          '/mockups/black-tshirt-front.jpg';
+        sizeName = cm.sizeCode;
+        paperType = cm.color;
+        stock = liveSizeRow?.stock ?? 50;
+        SKU = `HFP-MERCH-${cm.productType === 'HOODIE' ? 'HD' : 'TS'}-${cm.sizeCode}`;
+        merchandiseDetails = {
+          productType: cm.productType,
+          productTypeLabel: typeLabel,
+          color: cm.color,
+          frontDesignUrl: cm.frontDesignUrl,
+          backDesignUrl: cm.backDesignUrl,
+          frontPreviewUrl: cm.frontPreviewUrl,
+          backPreviewUrl: cm.backPreviewUrl,
+          frontMockupUrl: cm.merchandise?.frontMockupUrl || '/mockups/black-tshirt-front.jpg',
+          backMockupUrl: cm.merchandise?.backMockupUrl || '/mockups/black-tshirt-back.jpg',
+        };
+      } else if (item.customPosterId && item.customPoster) {
         sizeName = item.customPoster.sizeName || 'A4';
-        const customPricing = getSizePricing(sizeName, now);
+        const customPricing = getSizePricing(
+          sizeName,
+          isFestivalPricingActive,
+          undefined,
+          sizePricingDefaults
+        );
         unitPrice = customPricing.effectivePrice;
         retailMrpUnitPrice = customPricing.retailMrp;
         originalUnitPrice = customPricing.originalPrice;
-        diwaliUnitPrice = customPricing.diwaliPrice;
+        festivalUnitPrice = customPricing.festivalSellingPrice;
         productName = `Custom Poster Print`;
         productSlug = 'custom-poster';
         productImage = item.customPoster.imageUrl;
         paperType = item.customPoster.paperType;
         stock = 9999;
         SKU = `HFP-CUST-${sizeName}-${paperType.substring(0, 3).toUpperCase()}`.replace(/\s+/g, '');
-      } else {
+      } else if (item.product) {
         const variantPricing = getVariantPricing(
           item.variant,
           item.product.price,
-          now,
-          undefined,
+          isFestivalPricingActive,
           item.product.MRP,
-          item.product.diwaliPrice
+          item.product.festivalPrice,
+          sizePricingDefaults
         );
         unitPrice = variantPricing.effectivePrice;
         retailMrpUnitPrice = variantPricing.retailMrp;
         originalUnitPrice = variantPricing.originalPrice;
-        diwaliUnitPrice = variantPricing.diwaliPrice;
+        festivalUnitPrice = variantPricing.festivalSellingPrice;
       }
 
       const lineTotal = unitPrice * item.quantity;
@@ -138,12 +221,14 @@ export async function GET() {
 
       return {
         id: item.id,
-        productId: item.productId,
+        productId: item.productId || '',
         productName,
         productSlug,
         productImage,
-        variantId: item.variantId,
+        variantId: item.variantId || '',
         customPosterId: item.customPosterId,
+        customMerchandiseId: item.customMerchandiseId,
+        merchandiseDetails,
         configuration: item.customPoster?.configuration || null,
         orientation: item.customPoster?.orientation || null,
         sizeName,
@@ -151,7 +236,7 @@ export async function GET() {
         quantity: item.quantity,
         retailMrpUnitPrice,
         originalUnitPrice,
-        diwaliUnitPrice,
+        festivalUnitPrice,
         unitPrice,
         retailMrpLineTotal,
         originalLineTotal,
@@ -162,14 +247,14 @@ export async function GET() {
       };
     });
 
-    const breakdown = await calculateCartTotal(cart.id, now);
+    const breakdown = await calculateCartTotal(cart.id, undefined, pricingConfig);
 
     return NextResponse.json({
       id: cart.id,
       items,
       retailMrpSubtotal: breakdown.retailMrpSubtotal,
       originalSubtotal: breakdown.originalSubtotal,
-      diwaliDiscount: breakdown.diwaliDiscount,
+      festivalDiscount: breakdown.festivalDiscount,
       mrpSavings: breakdown.mrpSavings,
       subtotal: breakdown.subtotal,
       quantityDiscount: breakdown.quantityDiscount,
@@ -181,7 +266,8 @@ export async function GET() {
       minimumOrderValue: breakdown.minimumOrderValue,
       isMinimumOrderMet: breakdown.isMinimumOrderMet,
       shortfallAmount: breakdown.shortfallAmount,
-      offerStatus: breakdown.offerStatus,
+      isFestivalPricingActive: breakdown.isFestivalPricingActive,
+      festivalLabel: breakdown.festivalLabel,
       appliedCoupon: breakdown.appliedCoupon,
       couponError: breakdown.couponError,
     });
@@ -194,9 +280,9 @@ export async function GET() {
 // POST: Add an item to the cart (user or guest)
 export async function POST(req: NextRequest) {
   try {
-    const now = new Date();
+    const pricingConfig = await getStorePricingConfig();
     const body = await req.json();
-    const { productId, variantId, quantity, customPoster } = body;
+    const { productId, variantId, quantity, customPoster, customMerchandise } = body;
 
     if (!quantity || quantity <= 0) {
       return NextResponse.json({ error: 'Quantity must be at least 1.' }, { status: 400 });
@@ -222,10 +308,128 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    let finalProductId = productId;
+    let finalProductId: string | null = productId || null;
     let customPosterId: string | null = null;
+    let customMerchandiseId: string | null = null;
 
-    if (customPoster) {
+    if (customMerchandise) {
+      const merchandiseId = String(customMerchandise.merchandiseId || '').trim();
+      const sizeCode = String(customMerchandise.sizeCode || '').trim().toUpperCase();
+
+      if (!merchandiseId || !sizeCode) {
+        return NextResponse.json(
+          { error: 'Merchandise product ID and garment size are required.' },
+          { status: 400 }
+        );
+      }
+
+      const merchProduct = await prisma.merchandiseProduct.findUnique({
+        where: { id: merchandiseId },
+        include: { sizes: true },
+      });
+
+      if (!merchProduct || !merchProduct.active) {
+        return NextResponse.json(
+          { error: 'Selected merchandise item is currently unavailable.' },
+          { status: 404 }
+        );
+      }
+
+      const sizeRow = merchProduct.sizes.find(
+        (s) => s.sizeCode.toUpperCase() === sizeCode && s.enabled
+      );
+      if (!sizeRow) {
+        return NextResponse.json(
+          { error: `Size ${sizeCode} is not currently available for ${merchProduct.name}.` },
+          { status: 400 }
+        );
+      }
+
+      if (sizeRow.stock < quantity) {
+        return NextResponse.json(
+          { error: `Only ${sizeRow.stock} units available in stock for size ${sizeCode}.` },
+          { status: 400 }
+        );
+      }
+
+      // Validate uploaded design URLs (if provided) are genuine persisted HTTPS URLs — never blob: or data:
+      const frontDesignUrl = customMerchandise.frontDesignUrl
+        ? String(customMerchandise.frontDesignUrl).trim()
+        : null;
+      const backDesignUrl = customMerchandise.backDesignUrl
+        ? String(customMerchandise.backDesignUrl).trim()
+        : null;
+      const frontPreviewUrl = customMerchandise.frontPreviewUrl
+        ? String(customMerchandise.frontPreviewUrl).trim()
+        : null;
+      const backPreviewUrl = customMerchandise.backPreviewUrl
+        ? String(customMerchandise.backPreviewUrl).trim()
+        : null;
+
+      if (frontDesignUrl && !isValidPersistedDesignUrl(frontDesignUrl)) {
+        return NextResponse.json(
+          { error: 'Invalid front design file URL. Please re-upload your artwork.' },
+          { status: 400 }
+        );
+      }
+      if (backDesignUrl && !isValidPersistedDesignUrl(backDesignUrl)) {
+        return NextResponse.json(
+          { error: 'Invalid back design file URL. Please re-upload your artwork.' },
+          { status: 400 }
+        );
+      }
+      if (frontPreviewUrl && !isValidPersistedDesignUrl(frontPreviewUrl)) {
+        return NextResponse.json(
+          { error: 'Invalid front preview URL.' },
+          { status: 400 }
+        );
+      }
+      if (backPreviewUrl && !isValidPersistedDesignUrl(backPreviewUrl)) {
+        return NextResponse.json(
+          { error: 'Invalid back preview URL.' },
+          { status: 400 }
+        );
+      }
+
+      // Authoritative server-side Three-Tier pricing calculation (never trust frontend-submitted prices)
+      const resolvedPricing = resolveMerchandiseSizePricing(
+        sizeRow,
+        pricingConfig.isFestivalPricingActive
+      );
+
+      const createdMerch = await prisma.customMerchandise.create({
+        data: {
+          merchandiseId: merchProduct.id,
+          productType: merchProduct.type,
+          sizeCode: sizeRow.sizeCode,
+          color: merchProduct.color || 'Black',
+          frontDesignUrl,
+          frontDesignPublicId: customMerchandise.frontDesignPublicId
+            ? String(customMerchandise.frontDesignPublicId)
+            : null,
+          backDesignUrl,
+          backDesignPublicId: customMerchandise.backDesignPublicId
+            ? String(customMerchandise.backDesignPublicId)
+            : null,
+          frontPreviewUrl,
+          backPreviewUrl,
+          frontConfig: frontDesignUrl
+            ? (sanitizePlacement(customMerchandise.frontConfig) as unknown as object)
+            : undefined,
+          backConfig: backDesignUrl
+            ? (sanitizePlacement(customMerchandise.backConfig) as unknown as object)
+            : undefined,
+          retailMrp: resolvedPricing.retailMrp,
+          baseSellingPrice: resolvedPricing.baseSellingPrice,
+          festivalSellingPrice: resolvedPricing.festivalSellingPrice,
+          unitPrice: resolvedPricing.effectivePrice,
+          festivalPricingActive: resolvedPricing.isFestivalPricingActive,
+        },
+      });
+
+      customMerchandiseId = createdMerch.id;
+      finalProductId = null;
+    } else if (customPoster) {
       let baseProduct = await prisma.product.findUnique({
         where: { slug: 'custom-poster' },
       });
@@ -254,13 +458,14 @@ export async function POST(req: NextRequest) {
       }
       finalProductId = baseProduct.id;
 
-      // Secure pricing recalculation on the server against current IST offer window (strictly frameless)
+      // Secure pricing recalculation on the server against authoritative StorePricingConfig (never trust client prices)
       const calculatedPrice = calculateCustomPosterPrice(
         {
           sizeName: customPoster.sizeName,
           paperType: customPoster.paperType,
         },
-        now
+        pricingConfig.isFestivalPricingActive,
+        pricingConfig.sizePricingDefaults
       );
 
       if (body.customPosterId) {
@@ -361,7 +566,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (customPosterId) {
+    if (customMerchandiseId) {
+      // Each customized garment is stored as its own independent cart item so designs never overwrite each other
+      await prisma.cartItem.create({
+        data: {
+          cartId: cart.id,
+          productId: null,
+          variantId: null,
+          customPosterId: null,
+          customMerchandiseId,
+          quantity,
+        },
+      });
+    } else if (customPosterId) {
       // Add custom poster to cart
       await prisma.cartItem.create({
         data: {
@@ -380,6 +597,7 @@ export async function POST(req: NextRequest) {
           productId,
           variantId,
           customPosterId: null,
+          customMerchandiseId: null,
         },
       });
 
@@ -467,6 +685,13 @@ export async function PUT(req: NextRequest) {
       },
       include: {
         variant: true,
+        customMerchandise: {
+          include: {
+            merchandise: {
+              include: { sizes: true },
+            },
+          },
+        },
       },
     });
 
@@ -479,6 +704,18 @@ export async function PUT(req: NextRequest) {
         { error: `Only ${cartItem.variant.stock} units available in stock.` },
         { status: 400 }
       );
+    }
+
+    if (cartItem.customMerchandise) {
+      const sizeRow = cartItem.customMerchandise.merchandise?.sizes?.find(
+        (s) => s.sizeCode === cartItem.customMerchandise!.sizeCode
+      );
+      if (sizeRow && sizeRow.stock < quantity) {
+        return NextResponse.json(
+          { error: `Only ${sizeRow.stock} units available in stock for size ${sizeRow.sizeCode}.` },
+          { status: 400 }
+        );
+      }
     }
 
     await prisma.cartItem.update({

@@ -12,11 +12,6 @@
   --hellfire-crimson: #FF4D4D;
   --hellfire-dark: #0F0F0F;
   --hellfire-card: #161616;
-  --diwali-gold: #FFD700;
-  --diwali-amber: #FCBF49;
-  --diwali-saffron: #FF7B00;
-  --diwali-purple: #7C3AED;
-  --diwali-cyber-blue: #00E5FF;
 }
 
 @theme inline {
@@ -199,10 +194,6 @@ body {
   text-shadow: 0 0 10px rgba(255, 77, 77, 0.45), 0 0 20px rgba(247, 127, 0, 0.2);
 }
 
-.diwali-gold-text-glow {
-  text-shadow: 0 0 22px rgba(255, 215, 0, 0.65), 0 0 45px rgba(255, 123, 0, 0.35);
-}
-
 .fiery-button-glow {
   box-shadow: 0 0 20px rgba(193, 18, 31, 0.45);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -211,15 +202,6 @@ body {
 .fiery-button-glow:hover {
   box-shadow: 0 0 25px rgba(193, 18, 31, 0.55), 0 0 5px rgba(247, 127, 0, 0.3);
   text-shadow: 0 0 3px rgba(255, 255, 255, 0.2);
-}
-
-.diwali-button-glow {
-  box-shadow: 0 0 24px rgba(252, 191, 73, 0.45), 0 0 12px rgba(193, 18, 31, 0.45);
-  transition: all 0.3s ease;
-}
-
-.diwali-button-glow:hover {
-  box-shadow: 0 0 36px rgba(255, 215, 0, 0.75), 0 0 20px rgba(255, 123, 0, 0.55);
 }
 
 /* Glassmorphism Surface styling */
@@ -650,104 +632,45 @@ select:focus {
   animation-timing-function: linear;
 }
 
-/* ==========================================================================
-   Diwali Festival 2026 Custom Animations (Customer-Facing Storefront)
-   ========================================================================== */
-@keyframes diya-flame-flicker {
-  0%, 100% {
-    transform: scaleY(1) scaleX(1) rotate(-1deg);
-    opacity: 0.96;
-  }
-  25% {
-    transform: scaleY(1.09) scaleX(0.94) rotate(1.5deg);
-    opacity: 1;
-  }
-  50% {
-    transform: scaleY(0.95) scaleX(1.04) rotate(-2deg);
-    opacity: 0.9;
-  }
-  75% {
-    transform: scaleY(1.06) scaleX(0.96) rotate(1deg);
-    opacity: 1;
-  }
-}
-
-@keyframes diya-halo-pulse {
-  0%, 100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.92;
-    transform: scale(1.18);
-  }
-}
-
-@keyframes jhalar-twinkle {
-  0%, 100% {
-    opacity: 0.45;
-    filter: brightness(0.9);
-  }
-  50% {
-    opacity: 1;
-    filter: brightness(1.35) drop-shadow(0 0 8px rgba(255, 215, 0, 0.85));
-  }
-}
-
-@keyframes jhalar-sway {
-  0%, 100% {
-    transform: rotate(-1.2deg);
-  }
-  50% {
-    transform: rotate(1.2deg);
-  }
-}
-
-@keyframes diwali-aura {
-  0%, 100% {
-    opacity: 0.65;
-  }
-  50% {
-    opacity: 0.92;
-  }
-}
-
-@keyframes price-pop {
+/* 8. Very Faint Rising Ambient Bubbles (Homepage subtle atmosphere) */
+@keyframes hellfire-bubble-rise {
   0% {
+    transform: translate3d(0, 0, 0) scale(0.82);
     opacity: 0;
-    transform: translateY(4px) scale(0.96);
+  }
+  12% {
+    opacity: var(--bubble-opacity, 0.12);
+  }
+  50% {
+    transform: translate3d(var(--bubble-sway, 16px), -52vh, 0) scale(1);
+    opacity: var(--bubble-opacity, 0.12);
+  }
+  88% {
+    opacity: calc(var(--bubble-opacity, 0.12) * 0.65);
   }
   100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(calc(var(--bubble-sway, 16px) * -0.5), -112vh, 0) scale(1.12);
+    opacity: 0;
   }
 }
 
-.animate-diya-flame {
-  transform-origin: 50% 88%;
-  animation: diya-flame-flicker 2.1s ease-in-out infinite;
-}
-
-.animate-diya-halo {
-  transform-origin: 50% 50%;
-  animation: diya-halo-pulse 2.8s ease-in-out infinite;
-}
-
-.animate-jhalar-twinkle {
-  animation: jhalar-twinkle 2.4s ease-in-out infinite;
-}
-
-.animate-jhalar-sway {
-  transform-origin: 50% 0%;
-  animation: jhalar-sway 5s ease-in-out infinite;
-}
-
-.animate-diwali-aura {
-  animation: diwali-aura 7s ease-in-out infinite;
-}
-
-.animate-price-pop {
-  animation: price-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.hellfire-bubble {
+  position: absolute;
+  bottom: -40px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 30% 30%,
+    rgba(255, 195, 195, 0.32),
+    rgba(193, 18, 31, 0.14) 55%,
+    rgba(193, 18, 31, 0.02) 100%
+  );
+  border: 1px solid rgba(255, 130, 130, 0.16);
+  box-shadow: 0 0 12px rgba(193, 18, 31, 0.12);
+  will-change: transform, opacity;
+  animation-name: hellfire-bubble-rise;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  opacity: 0;
 }
 
 /* 3. Accessibility - Reduced Motion */
@@ -770,12 +693,7 @@ select:focus {
   .animate-hellfire-pulse,
   .animate-hellfire-pulse-slow,
   .hellfire-ember,
-  .animate-diya-flame,
-  .animate-diya-halo,
-  .animate-jhalar-twinkle,
-  .animate-jhalar-sway,
-  .animate-diwali-aura,
-  .animate-price-pop,
+  .hellfire-bubble,
   .turbulence-fire,
   .animate-rise-ember {
     animation: none !important;
@@ -783,5 +701,9 @@ select:focus {
     transition: none !important;
     opacity: 1 !important;
     filter: none !important;
+  }
+
+  .hide-on-reduced-motion {
+    display: none !important;
   }
 }

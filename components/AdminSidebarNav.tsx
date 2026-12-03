@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Package,
+  Shirt,
+  IndianRupee,
   Layers,
   Receipt,
   Users,
@@ -18,6 +20,8 @@ import {
 const ADMIN_NAV_LINKS = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
   { href: '/admin/products', label: 'Products', icon: Package, exact: false },
+  { href: '/admin/merchandise', label: 'Merchandise', icon: Shirt, exact: false },
+  { href: '/admin/pricing', label: 'Pricing', icon: IndianRupee, exact: false },
   { href: '/admin/inventory', label: 'Inventory', icon: Layers, exact: false },
   { href: '/admin/orders', label: 'Orders', icon: Receipt, exact: false },
   { href: '/admin/customers', label: 'Customers', icon: Users, exact: false },

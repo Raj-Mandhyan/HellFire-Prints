@@ -11,7 +11,33 @@ import {
   getSizePricing,
   MINIMUM_ORDER_VALUE,
 } from '@/lib/pricing';
+import { getStorePricingConfig } from '@/lib/pricing-server';
+import {
+  GARMENT_TYPE_LABELS,
+  GarmentType,
+  resolveMerchandiseSizePricing,
+} from '@/lib/merchandise';
 import { sendOrderAdminNotification } from '@/lib/email';
+
+const FORBIDDEN_CLIENT_PRICE_FIELDS = [
+  'price',
+  'unitPrice',
+  'subtotal',
+  'total',
+  'discount',
+  'amount',
+  'isFestivalPricingActive',
+  'festivalDiscount',
+] as const;
+
+function hasForbiddenPriceOverride(payload: Record<string, unknown>): string | null {
+  for (const field of FORBIDDEN_CLIENT_PRICE_FIELDS) {
+    if (field in payload && payload[field] !== undefined) {
+      return field;
+    }
+  }
+  return null;
+}
 
 interface ShippingAddressInput {
   name: string;
@@ -48,13 +74,21 @@ interface VerifyPaymentInput {
  * Initiate checkout payment by creating local order and server-side Razorpay order
  */
 export async function initiatePaymentAction(
-  input: InitiatePaymentInput,
-  referenceDate?: Date
+  input: InitiatePaymentInput
 ) {
-  const now = referenceDate instanceof Date ? referenceDate : new Date();
   const user = await getCurrentUser();
   if (!user) {
     return { error: 'You must be logged in to initiate checkout.' };
+  }
+
+  // Security: Reject any client attempt to manipulate prices or order/payment statuses
+  const rawInput = input as Record<string, unknown>;
+  if ('paymentStatus' in rawInput || 'orderStatus' in rawInput) {
+    return { error: 'Direct manipulation of paymentStatus or orderStatus is not permitted.' };
+  }
+  const tamperedField = hasForbiddenPriceOverride(rawInput);
+  if (tamperedField) {
+    return { error: `Direct manipulation of pricing field "${tamperedField}" is not permitted.` };
   }
 
   const keyId = process.env.RAZORPAY_KEY_ID;
@@ -88,6 +122,13 @@ export async function initiatePaymentAction(
               },
             },
             customPoster: true,
+            customMerchandise: {
+              include: {
+                merchandise: {
+                  include: { sizes: true },
+                },
+              },
+            },
           },
         },
       },
@@ -97,8 +138,29 @@ export async function initiatePaymentAction(
       return { error: 'Your cart is empty. Please add items to checkout.' };
     }
 
-    // 2. Validate product/variant existence and stock availability
+    // 2. Validate product/variant/merchandise existence and stock availability
     for (const item of cart.items) {
+      if (item.customMerchandiseId && item.customMerchandise) {
+        const cm = item.customMerchandise;
+        if (!cm.merchandise || !cm.merchandise.active) {
+          return { error: 'A merchandise item in your cart is currently unavailable.' };
+        }
+        const sizeRow = cm.merchandise.sizes.find(
+          (s) => s.sizeCode === cm.sizeCode && s.enabled
+        );
+        if (!sizeRow) {
+          return {
+            error: `Size ${cm.sizeCode} for "${cm.merchandise.name}" is no longer available.`,
+          };
+        }
+        if (sizeRow.stock < item.quantity) {
+          return {
+            error: `Insufficient stock for "${cm.merchandise.name}" - Size ${cm.sizeCode}. Only ${sizeRow.stock} units left.`,
+          };
+        }
+        continue;
+      }
+
       const product = item.product;
       const variant = item.variant;
 
@@ -118,8 +180,9 @@ export async function initiatePaymentAction(
       }
     }
 
-    // Use dynamic discounts engine to securely calculate prices server-side against IST offer window
-    const breakdown = await calculateCartTotal(cart.id, now);
+    // Use authoritative StorePricingConfig and dynamic discounts engine to calculate prices server-side
+    const pricingConfig = await getStorePricingConfig();
+    const breakdown = await calculateCartTotal(cart.id, undefined, pricingConfig);
     const subtotal = breakdown.subtotal;
     const discount = breakdown.totalDiscount;
     const shippingFee = breakdown.shippingFee;
@@ -203,17 +266,55 @@ export async function initiatePaymentAction(
     const orderNumber = `HFP-2026-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const itemsToCreate = cart.items.map((item) => {
-      if (item.customPosterId && item.customPoster) {
-        const customPricing = getSizePricing(item.customPoster.sizeName || 'A4', now);
+      if (item.customMerchandiseId && item.customMerchandise) {
+        const cm = item.customMerchandise;
+        const liveSizeRow = cm.merchandise?.sizes?.find((s) => s.sizeCode === cm.sizeCode);
+        const merchPricing = resolveMerchandiseSizePricing(
+          liveSizeRow ?? {
+            sizeCode: cm.sizeCode,
+            retailMrp: cm.retailMrp,
+            baseSellingPrice: cm.baseSellingPrice,
+            festivalSellingPrice: cm.festivalSellingPrice,
+          },
+          pricingConfig.isFestivalPricingActive
+        );
+        const typeLabel =
+          GARMENT_TYPE_LABELS[cm.productType as GarmentType] || cm.merchandise?.name || 'Custom Apparel';
+        return {
+          productId: null,
+          variantId: null,
+          customPosterId: null,
+          customMerchandiseId: item.customMerchandiseId,
+          title: cm.merchandise?.name || `Custom Black ${typeLabel}`,
+          price: merchPricing.effectivePrice,
+          retailMrp: merchPricing.retailMrp,
+          baseSellingPrice: merchPricing.baseSellingPrice,
+          festivalSellingPrice: merchPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
+          quantity: item.quantity,
+          sizeName: cm.sizeCode,
+          sizeDimensions: cm.color || 'Black',
+          frameName: null,
+          paperType: typeLabel,
+        };
+      } else if (item.customPosterId && item.customPoster) {
+        const customPricing = getSizePricing(
+          item.customPoster.sizeName || 'A4',
+          pricingConfig.isFestivalPricingActive,
+          undefined,
+          pricingConfig.sizePricingDefaults
+        );
         return {
           productId: item.productId,
           variantId: null,
           customPosterId: item.customPosterId,
+          customMerchandiseId: null,
           title: `Custom Poster Print`,
           price: customPricing.effectivePrice,
           retailMrp: customPricing.retailMrp,
           baseSellingPrice: customPricing.baseSellingPrice,
-          diwaliSellingPrice: customPricing.diwaliSellingPrice,
+          festivalSellingPrice: customPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
           quantity: item.quantity,
           sizeName: item.customPoster.sizeName,
           sizeDimensions: "",
@@ -223,21 +324,23 @@ export async function initiatePaymentAction(
       } else {
         const variantPricing = getVariantPricing(
           item.variant,
-          item.product.price,
-          now,
-          undefined,
-          item.product.MRP,
-          item.product.diwaliPrice
+          item.product?.price || 29,
+          pricingConfig.isFestivalPricingActive,
+          item.product?.MRP,
+          item.product?.festivalPrice,
+          pricingConfig.sizePricingDefaults
         );
         return {
           productId: item.productId,
           variantId: item.variantId,
           customPosterId: null,
-          title: item.product.title,
+          customMerchandiseId: null,
+          title: item.product?.title || 'Poster Print',
           price: variantPricing.effectivePrice,
           retailMrp: variantPricing.retailMrp,
           baseSellingPrice: variantPricing.baseSellingPrice,
-          diwaliSellingPrice: variantPricing.diwaliSellingPrice,
+          festivalSellingPrice: variantPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
           quantity: item.quantity,
           sizeName: item.variant?.size?.name || 'A4',
           sizeDimensions: item.variant?.size?.dimensions || '',
@@ -328,19 +431,21 @@ export async function initiatePaymentAction(
  * Place a Cash on Delivery (COD) order without initiating a Razorpay transaction
  */
 export async function placeCodOrderAction(
-  input: PlaceCodOrderInput,
-  referenceDate?: Date
+  input: PlaceCodOrderInput
 ) {
-  const now = referenceDate instanceof Date ? referenceDate : new Date();
   const user = await getCurrentUser();
   if (!user) {
     return { error: 'You must be logged in to place an order.' };
   }
 
-  // Server-side validation of payment method and protection against status tampering
+  // Server-side validation of payment method and protection against status/price tampering
   const rawInput = input as Record<string, unknown>;
   if ('paymentStatus' in rawInput || 'orderStatus' in rawInput) {
     return { error: 'Direct manipulation of paymentStatus or orderStatus is not permitted.' };
+  }
+  const tamperedField = hasForbiddenPriceOverride(rawInput);
+  if (tamperedField) {
+    return { error: `Direct manipulation of pricing field "${tamperedField}" is not permitted.` };
   }
 
   if (input.paymentMethod !== undefined && input.paymentMethod !== 'COD') {
@@ -363,6 +468,13 @@ export async function placeCodOrderAction(
               },
             },
             customPoster: true,
+            customMerchandise: {
+              include: {
+                merchandise: {
+                  include: { sizes: true },
+                },
+              },
+            },
           },
         },
       },
@@ -372,8 +484,29 @@ export async function placeCodOrderAction(
       return { error: 'Your cart is empty. Please add items to checkout.' };
     }
 
-    // 2. Validate product/variant existence and stock availability
+    // 2. Validate product/variant/merchandise existence and stock availability
     for (const item of cart.items) {
+      if (item.customMerchandiseId && item.customMerchandise) {
+        const cm = item.customMerchandise;
+        if (!cm.merchandise || !cm.merchandise.active) {
+          return { error: 'A merchandise item in your cart is currently unavailable.' };
+        }
+        const sizeRow = cm.merchandise.sizes.find(
+          (s) => s.sizeCode === cm.sizeCode && s.enabled
+        );
+        if (!sizeRow) {
+          return {
+            error: `Size ${cm.sizeCode} for "${cm.merchandise.name}" is no longer available.`,
+          };
+        }
+        if (sizeRow.stock < item.quantity) {
+          return {
+            error: `Insufficient stock for "${cm.merchandise.name}" - Size ${cm.sizeCode}. Only ${sizeRow.stock} units left.`,
+          };
+        }
+        continue;
+      }
+
       const product = item.product;
       const variant = item.variant;
 
@@ -393,8 +526,9 @@ export async function placeCodOrderAction(
       }
     }
 
-    // 3. Use dynamic discounts engine to securely calculate prices server-side against IST offer window
-    const breakdown = await calculateCartTotal(cart.id, now);
+    // 3. Use authoritative StorePricingConfig and dynamic discounts engine to calculate prices server-side
+    const pricingConfig = await getStorePricingConfig();
+    const breakdown = await calculateCartTotal(cart.id, undefined, pricingConfig);
     const subtotal = breakdown.subtotal;
     const discount = breakdown.totalDiscount;
     const shippingFee = breakdown.shippingFee;
@@ -475,17 +609,55 @@ export async function placeCodOrderAction(
     };
 
     const itemsToCreate = cart.items.map((item) => {
-      if (item.customPosterId && item.customPoster) {
-        const customPricing = getSizePricing(item.customPoster.sizeName || 'A4', now);
+      if (item.customMerchandiseId && item.customMerchandise) {
+        const cm = item.customMerchandise;
+        const liveSizeRow = cm.merchandise?.sizes?.find((s) => s.sizeCode === cm.sizeCode);
+        const merchPricing = resolveMerchandiseSizePricing(
+          liveSizeRow ?? {
+            sizeCode: cm.sizeCode,
+            retailMrp: cm.retailMrp,
+            baseSellingPrice: cm.baseSellingPrice,
+            festivalSellingPrice: cm.festivalSellingPrice,
+          },
+          pricingConfig.isFestivalPricingActive
+        );
+        const typeLabel =
+          GARMENT_TYPE_LABELS[cm.productType as GarmentType] || cm.merchandise?.name || 'Custom Apparel';
+        return {
+          productId: null,
+          variantId: null,
+          customPosterId: null,
+          customMerchandiseId: item.customMerchandiseId,
+          title: cm.merchandise?.name || `Custom Black ${typeLabel}`,
+          price: merchPricing.effectivePrice,
+          retailMrp: merchPricing.retailMrp,
+          baseSellingPrice: merchPricing.baseSellingPrice,
+          festivalSellingPrice: merchPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
+          quantity: item.quantity,
+          sizeName: cm.sizeCode,
+          sizeDimensions: cm.color || 'Black',
+          frameName: null,
+          paperType: typeLabel,
+        };
+      } else if (item.customPosterId && item.customPoster) {
+        const customPricing = getSizePricing(
+          item.customPoster.sizeName || 'A4',
+          pricingConfig.isFestivalPricingActive,
+          undefined,
+          pricingConfig.sizePricingDefaults
+        );
         return {
           productId: item.productId,
           variantId: null,
           customPosterId: item.customPosterId,
+          customMerchandiseId: null,
           title: `Custom Poster Print`,
           price: customPricing.effectivePrice,
           retailMrp: customPricing.retailMrp,
           baseSellingPrice: customPricing.baseSellingPrice,
-          diwaliSellingPrice: customPricing.diwaliSellingPrice,
+          festivalSellingPrice: customPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
           quantity: item.quantity,
           sizeName: item.customPoster.sizeName,
           sizeDimensions: '',
@@ -495,21 +667,23 @@ export async function placeCodOrderAction(
       } else {
         const variantPricing = getVariantPricing(
           item.variant,
-          item.product.price,
-          now,
-          undefined,
-          item.product.MRP,
-          item.product.diwaliPrice
+          item.product?.price || 29,
+          pricingConfig.isFestivalPricingActive,
+          item.product?.MRP,
+          item.product?.festivalPrice,
+          pricingConfig.sizePricingDefaults
         );
         return {
           productId: item.productId,
           variantId: item.variantId,
           customPosterId: null,
-          title: item.product.title,
+          customMerchandiseId: null,
+          title: item.product?.title || 'Poster Print',
           price: variantPricing.effectivePrice,
           retailMrp: variantPricing.retailMrp,
           baseSellingPrice: variantPricing.baseSellingPrice,
-          diwaliSellingPrice: variantPricing.diwaliSellingPrice,
+          festivalSellingPrice: variantPricing.festivalSellingPrice,
+          festivalPricingActive: pricingConfig.isFestivalPricingActive,
           quantity: item.quantity,
           sizeName: item.variant?.size?.name || 'A4',
           sizeDimensions: item.variant?.size?.dimensions || '',
@@ -539,8 +713,33 @@ export async function placeCodOrderAction(
         throw new Error('Your cart is empty or this order has already been placed.');
       }
 
-      // Validate and decrement inventory for standard variants
+      // Validate and decrement inventory for standard variants and custom merchandise sizes
       for (const item of cart.items) {
+        if (item.customMerchandiseId && item.customMerchandise) {
+          const cm = item.customMerchandise;
+          const sizeRow = await tx.merchandiseSizePricing.findUnique({
+            where: {
+              merchandiseId_sizeCode: {
+                merchandiseId: cm.merchandiseId,
+                sizeCode: cm.sizeCode,
+              },
+            },
+          });
+          if (!sizeRow || !sizeRow.enabled) {
+            throw new Error(`Merchandise size ${cm.sizeCode} is no longer available.`);
+          }
+          if (sizeRow.stock < item.quantity) {
+            throw new Error(
+              `Insufficient stock for ${cm.merchandise?.name || 'Custom Garment'} - Size ${cm.sizeCode}. Only ${sizeRow.stock} units left.`
+            );
+          }
+          await tx.merchandiseSizePricing.update({
+            where: { id: sizeRow.id },
+            data: { stock: sizeRow.stock - item.quantity },
+          });
+          continue;
+        }
+
         if (item.customPosterId && item.customPoster) continue;
         if (!item.variantId) continue;
 
@@ -552,12 +751,12 @@ export async function placeCodOrderAction(
         });
 
         if (!variant) {
-          throw new Error(`Product variant for "${item.product.title}" is no longer available.`);
+          throw new Error(`Product variant for "${item.product?.title || 'Poster'}" is no longer available.`);
         }
 
         if (variant.stock < item.quantity) {
           throw new Error(
-            `Insufficient stock for "${item.product.title}" - Size ${variant.size?.name || ''}. Only ${variant.stock} units left.`
+            `Insufficient stock for "${item.product?.title || 'Poster'}" - Size ${variant.size?.name || ''}. Only ${variant.stock} units left.`
           );
         }
 
@@ -758,7 +957,11 @@ export async function processSuccessfulPayment(
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: {
-          items: true,
+          items: {
+            include: {
+              customMerchandise: true,
+            },
+          },
         },
       });
 
@@ -777,6 +980,25 @@ export async function processSuccessfulPayment(
 
       // 2. Validate inventory limits and lock/decrement stock
       for (const item of order.items) {
+        if (item.customMerchandiseId && item.customMerchandise) {
+          const cm = item.customMerchandise;
+          const sizeRow = await tx.merchandiseSizePricing.findUnique({
+            where: {
+              merchandiseId_sizeCode: {
+                merchandiseId: cm.merchandiseId,
+                sizeCode: cm.sizeCode,
+              },
+            },
+          });
+          if (sizeRow && sizeRow.stock >= item.quantity) {
+            await tx.merchandiseSizePricing.update({
+              where: { id: sizeRow.id },
+              data: { stock: sizeRow.stock - item.quantity },
+            });
+          }
+          continue;
+        }
+
         if (!item.variantId) continue;
 
         const variant = await tx.productVariant.findUnique({

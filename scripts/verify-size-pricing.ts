@@ -173,7 +173,7 @@ async function verify() {
 
   // Verify item unit prices
   for (const item of testCart.items) {
-    const unitPrice = getVariantUnitPrice(item.variant, item.product.price);
+    const unitPrice = getVariantUnitPrice(item.variant, item.product?.price ?? 0);
     console.log(`Cart item: Size ${item.variant?.size.name}, Unit Price: ₹${unitPrice}, Qty: ${item.quantity}, Total: ₹${unitPrice * item.quantity}`);
     if (item.variant?.size.name === 'A6' && unitPrice !== 29) throw new Error(`Cart A6 price mismatch: ₹${unitPrice} !== ₹29`);
     if (item.variant?.size.name === 'A3' && unitPrice !== 129) throw new Error(`Cart A3 price mismatch: ₹${unitPrice} !== ₹129`);

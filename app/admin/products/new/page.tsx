@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/auth';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 import ProductForm from '@/components/ProductForm';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -10,16 +11,19 @@ export default async function AdminNewProductPage() {
   // Protect route
   await requireAdmin();
 
-  // Load all categories for selection
-  const categories = await prisma.category.findMany({
-    select: {
-      id: true,
-      name: true,
-    },
-    orderBy: {
-      name: 'asc',
-    },
-  });
+  // Load all categories and pricing defaults
+  const [categories, pricingConfig] = await Promise.all([
+    prisma.category.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    }),
+    getStorePricingConfig(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -42,7 +46,7 @@ export default async function AdminNewProductPage() {
         </div>
       </div>
 
-      <ProductForm categories={categories} />
+      <ProductForm categories={categories} pricingConfig={pricingConfig} />
     </div>
   );
 }

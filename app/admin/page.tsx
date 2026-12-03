@@ -1,8 +1,9 @@
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/auth';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 import DashboardChart from '@/components/DashboardChart';
 import Link from 'next/link';
-import { Package, Users, Receipt, TrendingUp, AlertTriangle, CheckCircle2, Clock, Hourglass } from 'lucide-react';
+import { Package, Users, Receipt, TrendingUp, AlertTriangle, CheckCircle2, Clock, Hourglass, IndianRupee, ArrowRight } from 'lucide-react';
 import ScrollReveal from '@/components/ScrollReveal';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,7 @@ export default async function AdminDashboardPage() {
     processingOrders,
     completedOrders,
     inventories,
+    pricingConfig,
   ] = await Promise.all([
     prisma.product.count(),
     prisma.user.count({ where: { role: 'CUSTOMER' } }),
@@ -42,6 +44,7 @@ export default async function AdminDashboardPage() {
         product: true,
       },
     }),
+    getStorePricingConfig(),
   ]);
 
   const totalRevenue = revenueAgg._sum.total || 0;
@@ -143,13 +146,46 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Title block */}
-      <div>
-        <h1 className="text-3xl font-black uppercase tracking-tight text-white leading-none">
-          SYSTEM <span className="text-[#C1121F] fiery-text-glow font-black">DASHBOARD</span>
-        </h1>
-        <p className="text-neutral-450 mt-2 text-xs font-semibold tracking-wide">
-          Real-time metrics feed from Neon Postgres. Monitoring sales velocity, stock levels, and transaction states.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black uppercase tracking-tight text-white leading-none">
+            SYSTEM <span className="text-[#C1121F] fiery-text-glow font-black">DASHBOARD</span>
+          </h1>
+          <p className="text-neutral-450 mt-2 text-xs font-semibold tracking-wide">
+            Real-time metrics feed from Neon Postgres. Monitoring sales velocity, stock levels, and transaction states.
+          </p>
+        </div>
+
+        {/* Live Pricing Mode Quick Indicator */}
+        <Link
+          href="/admin/pricing"
+          className={`inline-flex items-center gap-3 px-4 py-3 rounded-2xl border transition-all group shrink-0 ${
+            pricingConfig.isFestivalPricingActive
+              ? 'bg-emerald-950/20 border-emerald-700/50 hover:border-emerald-500/70'
+              : 'bg-[#0F0F0F] border-neutral-900 hover:border-[#C1121F]/50'
+          }`}
+        >
+          <div className="p-2 rounded-xl bg-neutral-950 border border-neutral-800">
+            <IndianRupee
+              className={`w-4 h-4 ${
+                pricingConfig.isFestivalPricingActive ? 'text-emerald-400' : 'text-[#C1121F]'
+              }`}
+            />
+          </div>
+          <div className="text-left">
+            <span className="text-[9px] uppercase font-black tracking-widest text-neutral-400 block">
+              Festival Pricing Mode
+            </span>
+            <span
+              className={`text-xs font-black uppercase tracking-wider ${
+                pricingConfig.isFestivalPricingActive ? 'text-emerald-300' : 'text-white'
+              }`}
+            >
+              {pricingConfig.isFestivalPricingActive ? 'ACTIVE (Festival Prices)' : 'INACTIVE (Base Prices)'}
+            </span>
+          </div>
+          <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+        </Link>
       </div>
 
       {/* Stats Cards Grid */}

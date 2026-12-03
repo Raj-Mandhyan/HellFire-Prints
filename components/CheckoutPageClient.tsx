@@ -5,10 +5,9 @@ import Image from './SafeImage';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { initiatePaymentAction, placeCodOrderAction, verifyPaymentAction } from '@/app/actions/order';
-import { MapPin, User, Phone, Map, AlertCircle, ShoppingBag, Plus, Check, CreditCard, Banknote, ShieldCheck, Truck, Sparkles, Clock } from 'lucide-react';
+import { MapPin, User, Phone, Map, AlertCircle, ShoppingBag, Plus, Check, CreditCard, Banknote, ShieldCheck, Truck, Sparkles } from 'lucide-react';
 import ScrollReveal from './ScrollReveal';
-import { MINIMUM_ORDER_VALUE, DiwaliOfferPhase } from '@/lib/pricing';
-import { DiyaLamp } from './DiwaliDecorations';
+import { MINIMUM_ORDER_VALUE } from '@/lib/pricing';
 
 interface SavedAddress {
   id: string;
@@ -30,11 +29,14 @@ interface CartSummaryItem {
   quantity: number;
   retailMrpUnitPrice?: number;
   originalUnitPrice?: number;
-  diwaliUnitPrice?: number;
+  festivalUnitPrice?: number;
   unitPrice: number;
   retailMrpLineTotal?: number;
   originalLineTotal?: number;
   lineTotal: number;
+  isMerchandise?: boolean;
+  frontDesignUploaded?: boolean;
+  backDesignUploaded?: boolean;
 }
 
 interface CheckoutPageClientProps {
@@ -43,12 +45,13 @@ interface CheckoutPageClientProps {
     items: CartSummaryItem[];
     retailMrpSubtotal?: number;
     originalSubtotal?: number;
-    diwaliDiscount?: number;
+    festivalDiscount?: number;
     mrpSavings?: number;
     subtotal: number;
     discount?: number;
     totalSavings?: number;
-    offerPhase?: DiwaliOfferPhase;
+    isFestivalPricingActive?: boolean;
+    festivalLabel?: string;
     shippingFee: number;
     tax: number;
     total: number;
@@ -60,30 +63,26 @@ export default function CheckoutPageClient({
   calculations,
 }: CheckoutPageClientProps) {
   const router = useRouter();
-  const { refreshCart, triggerOrderConfirmed, previewPhase } = useCart();
+  const { refreshCart, triggerOrderConfirmed } = useCart();
   const hasTriggeredRef = React.useRef(false);
 
-  const effectivePhase: DiwaliOfferPhase = previewPhase ?? calculations.offerPhase ?? 'UPCOMING';
-  const isSaleActive = effectivePhase === 'ACTIVE';
+  const isFestivalPricingActive = Boolean(calculations.isFestivalPricingActive);
+  const festivalLabel = calculations.festivalLabel || 'Festival Offer';
 
   const originalSubtotal =
-    calculations.originalSubtotal ||
+    calculations.originalSubtotal ??
     calculations.items.reduce(
       (sum, item) => sum + (item.originalUnitPrice || item.unitPrice) * item.quantity,
       0
     );
 
-  const computedSubtotal = isSaleActive
-    ? calculations.items.reduce(
-        (sum, item) => sum + (item.diwaliUnitPrice || item.unitPrice) * item.quantity,
-        0
-      )
-    : originalSubtotal;
-
-  const diwaliDiscount = isSaleActive ? Math.max(0, originalSubtotal - computedSubtotal) : 0;
+  const computedSubtotal = calculations.subtotal;
+  const festivalDiscount = calculations.festivalDiscount ?? 0;
   const additionalDiscount = calculations.discount || 0;
-  const displayTotal = Math.max(0, computedSubtotal - additionalDiscount + calculations.shippingFee);
-  const totalSavings = diwaliDiscount + additionalDiscount;
+  const displayTotal = calculations.total;
+  const mrpSavings =
+    calculations.mrpSavings ??
+    Math.max(0, (calculations.retailMrpSubtotal ?? computedSubtotal) - displayTotal);
 
   // Address selection state
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
@@ -638,33 +637,27 @@ export default function CheckoutPageClient({
         {/* Right Side: Order Summary Review */}
         <div className="lg:col-span-4 space-y-6">
           <ScrollReveal fiery={false}>
-            <div className="bg-[#0F0F0F] border border-[#FFD700]/20 p-6 rounded-3xl space-y-6 shadow-md relative overflow-hidden">
-              <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-[#FFD700]/10 blur-3xl pointer-events-none" />
+            <div className="bg-[#0F0F0F] border border-neutral-900 p-6 rounded-3xl space-y-6 shadow-md relative overflow-hidden">
+              <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-[#C1121F]/8 blur-3xl pointer-events-none" />
               <div className="flex items-center justify-between border-b border-neutral-900 pb-3">
-                <h3 className="text-[10px] text-neutral-450 font-black uppercase tracking-widest flex items-center gap-2">
-                  <DiyaLamp size="sm" />
-                  <span>Order Items Summary</span>
+                <h3 className="text-[10px] text-neutral-450 font-black uppercase tracking-widest">
+                  Order Items Summary
                 </h3>
-                <span className={`text-[8.5px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${
-                  isSaleActive
-                    ? 'bg-[#FFD700]/15 text-[#FFD700] border-[#FFD700]/40'
-                    : effectivePhase === 'UPCOMING'
-                    ? 'bg-amber-950/40 text-amber-300 border-amber-800/50'
-                    : 'bg-neutral-900 text-neutral-400 border-neutral-800'
-                }`}>
-                  {isSaleActive ? 'DIWALI SALE ACTIVE' : effectivePhase === 'UPCOMING' ? 'DIWALI SALE NOV 6' : 'STANDARD PRICING'}
-                </span>
+                {isFestivalPricingActive && (
+                  <span className="text-[8.5px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border bg-emerald-950/50 text-emerald-300 border-emerald-700/50">
+                    {festivalLabel}
+                  </span>
+                )}
               </div>
 
               {/* Items Breakdown */}
               <div className="space-y-4.5 max-h-[260px] overflow-y-auto pr-1">
                 {calculations.items.map((item) => {
-                  const origUnit = item.originalUnitPrice || item.unitPrice;
-                  const mrpUnit = item.retailMrpUnitPrice || Math.max(origUnit, item.unitPrice);
-                  const diwaliUnit = item.diwaliUnitPrice || item.unitPrice;
-                  const displayUnit = isSaleActive ? diwaliUnit : origUnit;
-                  const displayLine = displayUnit * item.quantity;
-                  const origLine = origUnit * item.quantity;
+                  const origUnit = item.originalUnitPrice ?? item.unitPrice;
+                  const mrpUnit = item.retailMrpUnitPrice ?? Math.max(origUnit, item.unitPrice);
+                  const displayUnit = item.unitPrice;
+                  const displayLine = item.lineTotal;
+                  const mrpLine = mrpUnit * item.quantity;
 
                   return (
                     <div key={item.id} className="flex gap-3 text-xs justify-between items-center pb-3 border-b border-neutral-900/60 last:border-b-0 last:pb-0">
@@ -676,28 +669,35 @@ export default function CheckoutPageClient({
                           <span className="font-extrabold text-xs text-white uppercase truncate block tracking-wide">{item.productName}</span>
                           <span className="text-[9px] text-neutral-500 uppercase tracking-widest font-bold block mt-0.5">
                             {item.sizeName} × {item.quantity}
+                            {item.isMerchandise ? ` • ${item.paperType || 'Black'}` : ''}
                           </span>
-                          {isSaleActive && origUnit > diwaliUnit ? (
-                            <span className="text-[8.5px] font-black uppercase tracking-widest text-[#FFD700] block mt-0.5">
-                              <span className="line-through text-neutral-500 mr-1">MRP ₹{mrpUnit}</span>
-                              <span className="line-through text-neutral-400 mr-1">Base ₹{origUnit}</span>
-                              → ₹{diwaliUnit} each
-                            </span>
-                          ) : (
-                            <span className="text-[8.5px] font-bold uppercase tracking-widest text-neutral-400 block mt-0.5">
-                              <span className="line-through text-neutral-500 mr-1">MRP ₹{mrpUnit}</span>
-                              → ₹{origUnit} each
+                          {item.isMerchandise && (
+                            <span className="text-[8.5px] font-bold uppercase tracking-wider text-violet-300 block mt-0.5">
+                              Front: {item.frontDesignUploaded ? 'Custom' : 'Plain'} • Back:{' '}
+                              {item.backDesignUploaded ? 'Custom' : 'Plain'}
                             </span>
                           )}
+                          {isFestivalPricingActive && origUnit > displayUnit ? (
+                            <span className="text-[8.5px] font-bold uppercase tracking-widest text-emerald-400 block mt-0.5">
+                              <span className="line-through text-neutral-500 mr-1">MRP ₹{mrpUnit}</span>
+                              <span className="line-through text-neutral-400 mr-1">Base ₹{origUnit}</span>
+                              → ₹{displayUnit} each
+                            </span>
+                          ) : mrpUnit > displayUnit ? (
+                            <span className="text-[8.5px] font-bold uppercase tracking-widest text-neutral-400 block mt-0.5">
+                              <span className="line-through text-neutral-500 mr-1">MRP ₹{mrpUnit}</span>
+                              → ₹{displayUnit} each
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        {isSaleActive && origLine > displayLine && (
+                        {mrpLine > displayLine && (
                           <span className="text-[10px] font-bold text-neutral-500 line-through font-mono block">
-                            ₹{origLine.toFixed(0)}
+                            ₹{mrpLine.toFixed(0)}
                           </span>
                         )}
-                        <span className="font-black text-[#FFD700] font-mono">₹{displayLine.toFixed(0)}</span>
+                        <span className="font-black text-white font-mono">₹{displayLine.toFixed(0)}</span>
                       </div>
                     </div>
                   );
@@ -706,7 +706,7 @@ export default function CheckoutPageClient({
 
               {/* Calculations Breakdown */}
               <div className="space-y-3.5 text-xs font-extrabold uppercase tracking-widest border-t border-neutral-900 pt-5">
-                {calculations.retailMrpSubtotal ? (
+                {calculations.retailMrpSubtotal && calculations.retailMrpSubtotal > computedSubtotal ? (
                   <div className="flex justify-between">
                     <span className="text-neutral-500">Retail MRP Subtotal</span>
                     <span className="font-mono line-through text-neutral-500">
@@ -714,28 +714,30 @@ export default function CheckoutPageClient({
                     </span>
                   </div>
                 ) : null}
-                <div className="flex justify-between">
-                  <span className="text-neutral-500">Base Selling Subtotal</span>
-                  <span className={`font-mono ${isSaleActive && diwaliDiscount > 0 ? 'line-through text-neutral-500' : 'text-white'}`}>
-                    ₹{originalSubtotal.toFixed(2)}
-                  </span>
-                </div>
-                {isSaleActive && diwaliDiscount > 0 && (
-                  <div className="flex justify-between text-[#FFD700]">
-                    <span className="flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5 text-[#FFD700]" />
-                      Diwali Discount
-                    </span>
-                    <span className="font-mono font-black">-₹{diwaliDiscount.toFixed(2)}</span>
-                  </div>
+                {isFestivalPricingActive && festivalDiscount > 0 && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-neutral-500">Base Selling Subtotal</span>
+                      <span className="font-mono line-through text-neutral-500">
+                        ₹{originalSubtotal.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-emerald-400">
+                      <span className="flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                        Festival Discount
+                      </span>
+                      <span className="font-mono font-black">-₹{festivalDiscount.toFixed(2)}</span>
+                    </div>
+                  </>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-neutral-400">Festive Subtotal</span>
+                  <span className="text-neutral-400">Subtotal</span>
                   <span className="font-mono text-white">₹{computedSubtotal.toFixed(2)}</span>
                 </div>
                 {additionalDiscount > 0 ? (
                   <div className="flex justify-between text-emerald-400">
-                    <span>Promo Discount</span>
+                    <span>Coupon Discount</span>
                     <span className="font-mono font-black">-₹{additionalDiscount.toFixed(2)}</span>
                   </div>
                 ) : null}
@@ -765,27 +767,17 @@ export default function CheckoutPageClient({
                 </div>
                 <div className="flex justify-between border-t border-neutral-900 pt-5 text-sm sm:text-base font-black text-white">
                   <span>Final Payable</span>
-                  <span className="text-[#FFD700] font-mono diwali-gold-text-glow">₹{displayTotal.toFixed(2)}</span>
+                  <span className="text-[#FF4D4D] font-mono">₹{displayTotal.toFixed(2)}</span>
                 </div>
               </div>
 
-              {totalSavings > 0 && (
+              {mrpSavings > 0 && (
                 <div className="p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-2xl flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#FFD700]" />
-                    Total Diwali Savings
+                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
+                    Total Savings off MRP
                   </span>
                   <span className="text-xs font-black font-mono text-emerald-400">
-                    ₹{totalSavings.toFixed(0)} SAVED
-                  </span>
-                </div>
-              )}
-
-              {effectivePhase === 'UPCOMING' && (
-                <div className="p-3 bg-amber-950/20 border border-amber-900/50 rounded-2xl flex items-center gap-2 text-[9.5px] font-bold text-amber-300 leading-relaxed">
-                  <Clock className="w-3.5 h-3.5 text-[#FFD700] shrink-0" />
-                  <span>
-                    The 48-hour Grand Diwali Extended Offer (A3 ₹40, A4 ₹20, A5 ₹10, A6 ₹5) activates on 12 Nov 2026, 1:00 PM IST.
+                    ₹{mrpSavings.toFixed(0)} SAVED
                   </span>
                 </div>
               )}
@@ -804,9 +796,9 @@ export default function CheckoutPageClient({
 
               {/* Minimum Order Status */}
               {!isMinimumOrderMet ? (
-                <div className="p-4 bg-amber-950/20 border border-amber-900/60 rounded-2xl space-y-1.5">
-                  <p className="text-[10px] font-bold text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-                    <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <div className="p-4 bg-red-950/20 border border-red-900/60 rounded-2xl space-y-1.5">
+                  <p className="text-[10px] font-bold text-[#FF4D4D] flex items-center gap-1.5 uppercase tracking-wider">
+                    <AlertCircle className="w-3.5 h-3.5 text-[#C1121F] shrink-0" />
                     Minimum Order Value: ₹{MINIMUM_ORDER_VALUE}
                   </p>
                   <p className="text-[10px] text-neutral-400 font-semibold leading-normal">
@@ -827,16 +819,16 @@ export default function CheckoutPageClient({
               <button
                 type="submit"
                 disabled={isSubmitting || isVerifying || !isMinimumOrderMet}
-                className="w-full inline-flex items-center justify-center gap-2.5 bg-gradient-to-r from-[#FFD700] via-[#FF8C00] to-[#C1121F] border-transparent text-black font-black py-4 rounded-2xl text-xs uppercase tracking-widest transition-all duration-300 disabled:bg-neutral-950 disabled:from-neutral-950 disabled:to-neutral-950 disabled:border-neutral-900 disabled:text-neutral-600 disabled:cursor-not-allowed cursor-pointer active:scale-97 diwali-button-glow shadow-lg shadow-amber-950/30"
+                className="w-full inline-flex items-center justify-center gap-2.5 bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] border-transparent text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest transition-all duration-300 disabled:bg-neutral-950 disabled:from-neutral-950 disabled:to-neutral-950 disabled:border-neutral-900 disabled:text-neutral-600 disabled:cursor-not-allowed cursor-pointer active:scale-97 fiery-button-glow shadow-lg shadow-red-950/30"
               >
                 {isVerifying ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-t-transparent border-black rounded-full animate-spin"></div>
+                    <div className="w-4 h-4 border-2 border-t-transparent border-white rounded-full animate-spin"></div>
                     <span>VERIFYING PAYMENT...</span>
                   </>
                 ) : isSubmitting ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-t-transparent border-black rounded-full animate-spin"></div>
+                    <div className="w-4 h-4 border-2 border-t-transparent border-white rounded-full animate-spin"></div>
                     <span>{paymentMethod === 'COD' ? 'PLACING COD ORDER...' : 'OPENING GATEWAY...'}</span>
                   </>
                 ) : !isMinimumOrderMet ? (
@@ -846,12 +838,12 @@ export default function CheckoutPageClient({
                   </>
                 ) : paymentMethod === 'COD' ? (
                   <>
-                    <Banknote className="w-4.5 h-4.5 text-black animate-pulse" />
+                    <Banknote className="w-4.5 h-4.5 text-white" />
                     <span>PLACE COD ORDER (₹{displayTotal.toFixed(0)})</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-4.5 h-4.5 text-black animate-pulse" />
+                    <ShoppingBag className="w-4.5 h-4.5 text-white" />
                     <span>PAY ONLINE ₹{displayTotal.toFixed(0)}</span>
                   </>
                 )}

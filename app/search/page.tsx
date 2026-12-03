@@ -6,6 +6,7 @@ import { Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { Prisma } from '@prisma/client';
 import ScrollReveal from '@/components/ScrollReveal';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,10 @@ interface SearchPageProps {
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const { q } = await searchParams;
+  const [{ q }, pricingConfig] = await Promise.all([
+    searchParams,
+    getStorePricingConfig(),
+  ]);
   const query = q?.trim() || '';
 
   let products: ProductWithRelations[] = [];
@@ -170,7 +174,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
               {products.map((product, idx) => (
                 <ScrollReveal key={product.id} staggerDelay={(idx % 4) * 60} fiery={false}>
-                  <ProductCard product={product} />
+                  <ProductCard product={product} initialPricingConfig={pricingConfig} />
                 </ScrollReveal>
               ))}
             </div>

@@ -35,6 +35,11 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
             },
           },
           customPoster: true,
+          customMerchandise: {
+            include: {
+              merchandise: true,
+            },
+          },
         },
       },
       payment: true,
@@ -134,7 +139,14 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
             <div className="divide-y divide-neutral-900/60 space-y-4">
               {order.items.map((item) => {
                 const isCustom = !!item.customPoster;
-                const imageUrl = isCustom
+                const isMerch = !!item.customMerchandise;
+                const cm = item.customMerchandise;
+                const imageUrl = isMerch
+                  ? cm?.frontPreviewUrl ||
+                    cm?.backPreviewUrl ||
+                    cm?.merchandise?.frontMockupUrl ||
+                    '/mockups/black-tshirt-front.jpg'
+                  : isCustom
                   ? item.customPoster?.imageUrl || ''
                   : item.product?.images?.[0]?.url || 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=80&q=80';
 
@@ -179,6 +191,71 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
                           </>
                         )}
                       </p>
+
+                      {isMerch && cm && (
+                        <div className="mt-2 space-y-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-block text-[8px] bg-violet-950/70 border border-violet-600/60 text-violet-300 px-2 py-0.5 rounded font-black tracking-widest uppercase">
+                              Custom Apparel • {cm.color} • Size {cm.sizeCode}
+                            </span>
+                            {item.festivalPricingActive !== null && item.festivalPricingActive !== undefined && (
+                              <span className="inline-block text-[8px] bg-neutral-900 border border-neutral-800 text-neutral-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider">
+                                {item.festivalPricingActive ? 'Festival Pricing Active' : 'Normal Base Pricing'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {cm.frontDesignUrl ? (
+                              <a
+                                href={cm.frontDesignUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex text-[9px] text-emerald-400 hover:text-white underline font-mono tracking-wider bg-emerald-950/25 border border-emerald-900/50 px-2 py-0.5 rounded"
+                              >
+                                Download Original Front Design
+                              </a>
+                            ) : (
+                              <span className="text-[9px] text-neutral-500 font-mono">Front: Plain Black</span>
+                            )}
+                            {cm.backDesignUrl ? (
+                              <a
+                                href={cm.backDesignUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex text-[9px] text-emerald-400 hover:text-white underline font-mono tracking-wider bg-emerald-950/25 border border-emerald-900/50 px-2 py-0.5 rounded"
+                              >
+                                Download Original Back Design
+                              </a>
+                            ) : (
+                              <span className="text-[9px] text-neutral-500 font-mono">Back: Plain Black</span>
+                            )}
+                          </div>
+                          {(cm.frontPreviewUrl || cm.backPreviewUrl) && (
+                            <div className="flex flex-wrap gap-2">
+                              {cm.frontPreviewUrl && (
+                                <a
+                                  href={cm.frontPreviewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex text-[9px] text-violet-300 hover:text-white underline font-mono bg-violet-950/30 border border-violet-800/40 px-2 py-0.5 rounded"
+                                >
+                                  View Front Composite Preview
+                                </a>
+                              )}
+                              {cm.backPreviewUrl && (
+                                <a
+                                  href={cm.backPreviewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex text-[9px] text-violet-300 hover:text-white underline font-mono bg-violet-950/30 border border-violet-800/40 px-2 py-0.5 rounded"
+                                >
+                                  View Back Composite Preview
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {isCustom && (
                         <div className="mt-2 space-y-1.5">

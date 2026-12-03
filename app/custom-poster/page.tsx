@@ -19,12 +19,10 @@ import {
   Maximize2, RefreshCw, ZoomIn, Compass, ShieldCheck
 } from 'lucide-react';
 import Image from 'next/image';
-import { 
-  POSTER_SIZES, 
-  calculateCustomPosterPrice,
-  getCustomPosterPricingDetails
+import {
+  buildPosterSizes,
+  getCustomPosterPricingDetails,
 } from '@/lib/customPosterPricing';
-import { DIWALI_OFFER_START_MS } from '@/lib/pricing';
 import PosterSizeReference from '@/components/PosterSizeReference';
 import CyberCursorTrail from '@/components/CyberCursorTrail';
 
@@ -78,7 +76,13 @@ const CURATED_PRESETS = [
 ];
 
 function ConfiguratorContent() {
-  const { addToCart, refreshCart } = useCart();
+  const { addToCart, refreshCart, pricingConfig } = useCart();
+  const isFestivalActive = pricingConfig.isFestivalPricingActive;
+  const festivalLabel = pricingConfig.festivalLabel || 'Festival Offer';
+  const posterSizes = useMemo(
+    () => buildPosterSizes(pricingConfig.sizePricingDefaults),
+    [pricingConfig.sizePricingDefaults]
+  );
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -261,7 +265,7 @@ function ConfiguratorContent() {
   useEffect(() => {
     if (!fabricCanvas || !fabricModule) return;
 
-    const size = POSTER_SIZES.find(s => s.name === sizeName);
+    const size = posterSizes.find(s => s.name === sizeName);
     let aspectRatio = size ? size.aspectRatio : 21 / 29.7; // default A4
 
     let canvasWidth = 360;
@@ -288,7 +292,7 @@ function ConfiguratorContent() {
     fabricCanvas.clipPath = clipRect;
     
     fabricCanvas.renderAll();
-  }, [sizeName, orientation, fabricCanvas, fabricModule]);
+  }, [sizeName, orientation, fabricCanvas, fabricModule, posterSizes]);
 
   // Load edit item parameter if present
   useEffect(() => {
@@ -354,32 +358,27 @@ function ConfiguratorContent() {
     loadSavedDesigns();
   }, []);
 
-  // Pricing calculations synchronized with backend & Grand Diwali Extended Offer
-  const { previewPhase, liveOfferStatus } = useCart();
-  const effectivePhase = previewPhase ?? liveOfferStatus.phase;
-  const isExpired = effectivePhase === 'EXPIRED';
-  const isOfferActive = effectivePhase === 'ACTIVE';
-
+  // Pricing calculations synchronized with backend StorePricingConfig
   const priceBreakdown = useMemo(() => {
     const details = getCustomPosterPricingDetails(
       sizeName,
-      new Date(DIWALI_OFFER_START_MS),
-      effectivePhase
+      isFestivalActive,
+      pricingConfig.sizePricingDefaults
     );
     const unitPrice = details.effectivePrice;
     return {
       retailMrpUnitPrice: details.retailMrp,
-      originalUnitPrice: details.originalPrice,
-      diwaliUnitPrice: details.diwaliPrice,
+      originalUnitPrice: details.baseSellingPrice,
+      festivalUnitPrice: details.festivalSellingPrice,
       unitPrice,
       retailMrpTotal: details.retailMrp * quantity,
-      originalTotal: details.originalPrice * quantity,
+      originalTotal: details.baseSellingPrice * quantity,
       total: unitPrice * quantity,
-      totalSavings: details.activeDiscount * quantity,
-      isOfferActive,
-      isExpired,
+      totalSavings: details.activeFestivalDiscount * quantity,
+      mrpDiscountPercentage: details.mrpDiscountPercentage,
+      isFestivalActive,
     };
-  }, [sizeName, quantity, effectivePhase, isOfferActive, isExpired]);
+  }, [sizeName, quantity, isFestivalActive, pricingConfig.sizePricingDefaults]);
 
   // Load a curated starter preset image onto canvas
   const handleLoadPreset = (preset: typeof CURATED_PRESETS[0]) => {
@@ -832,7 +831,7 @@ function ConfiguratorContent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  const activeSize = POSTER_SIZES.find(s => s.name === sizeName) || POSTER_SIZES[2];
+  const activeSize = posterSizes.find(s => s.name === sizeName) || posterSizes[2];
 
   return (
     <div className="min-h-screen bg-[#050816] text-[#F4F8FF] flex flex-col font-sans selection:bg-[#287BFF]/30 selection:text-[#00E5FF] relative overflow-x-hidden">
@@ -1475,8 +1474,10 @@ function ConfiguratorContent() {
                     Poster Format &amp; Price
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {POSTER_SIZES.map((size) => {
+                    {posterSizes.map((size) => {
                       const isSelected = sizeName === size.name;
+                      const activePrice = isFestivalActive ? size.festivalSellingPrice : size.baseSellingPrice;
+                      const mrpPct = size.retailMrp > 0 ? Math.round(((size.retailMrp - activePrice) / size.retailMrp) * 100) : 0;
                       return (
                         <button
                           key={size.name}
@@ -1490,35 +1491,29 @@ function ConfiguratorContent() {
                         >
                           <div className="flex justify-between items-center mb-1">
                             <span className="text-sm font-black text-white">{size.name}</span>
-                            {isOfferActive ? (
-                              <div className="flex items-baseline gap-1.5 font-mono">
-                                <span className="text-[11px] text-[#91A4C7] line-through decoration-[#FF4D4D]">
-                                  ₹{size.originalPrice}
-                                </span>
-                                <span className="text-sm font-black text-[#FFD700]">
-                                  ₹{size.diwaliPrice}
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="flex items-baseline gap-1.5 font-mono">
-                                <span className="text-[11px] text-[#91A4C7] line-through">
+                            <div className="flex items-baseline gap-1.5 font-mono">
+                              {size.retailMrp > activePrice && (
+                                <span className="text-[10px] text-[#91A4C7] line-through">
                                   ₹{size.retailMrp}
                                 </span>
-                                <span className="text-sm font-black text-[#00E5FF]">₹{size.originalPrice}</span>
-                              </div>
-                            )}
+                              )}
+                              {isFestivalActive && size.baseSellingPrice > activePrice && (
+                                <span className="text-[10px] text-[#91A4C7] line-through decoration-[#FF4D4D]">
+                                  ₹{size.baseSellingPrice}
+                                </span>
+                              )}
+                              <span className="text-sm font-black text-[#00E5FF]">
+                                ₹{activePrice}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-mono text-[#91A4C7]">{size.dimensions}</span>
-                            {isOfferActive ? (
+                            {mrpPct > 0 && (
                               <span className="text-[8.5px] font-mono font-black text-emerald-400 uppercase">
-                                SAVE ₹{size.savings}
+                                {mrpPct}% OFF
                               </span>
-                            ) : !isExpired ? (
-                              <span className="text-[8.5px] font-mono font-black text-amber-300 uppercase">
-                                DIWALI: ₹{size.diwaliPrice}
-                              </span>
-                            ) : null}
+                            )}
                           </div>
                           <div className="text-[9px] font-mono text-[#B9F4FF]/70 mt-1 uppercase">
                             {size.name === 'A3' ? 'Statement Wall Print' : size.name === 'A4' ? 'Standard Wall Print (Popular)' : size.name === 'A5' ? 'Desk Stand Art' : 'Mini Art Card'}
@@ -1785,7 +1780,7 @@ function ConfiguratorContent() {
               </div>
               <div className="flex justify-between text-[#91A4C7]">
                 <span>Unit Price</span>
-                {priceBreakdown.isOfferActive ? (
+                {priceBreakdown.isFestivalActive ? (
                   <span className="font-bold">
                     <span className="text-[#91A4C7]/70 line-through mr-1.5 text-[10px]">
                       MRP ₹{priceBreakdown.retailMrpUnitPrice}
@@ -1793,7 +1788,7 @@ function ConfiguratorContent() {
                     <span className="text-[#91A4C7] line-through mr-2">
                       Base ₹{priceBreakdown.originalUnitPrice}
                     </span>
-                    <span className="text-[#FFD700]">₹{priceBreakdown.diwaliUnitPrice}</span>
+                    <span className="text-[#00E5FF]">₹{priceBreakdown.festivalUnitPrice}</span>
                   </span>
                 ) : (
                   <span className="font-bold">
@@ -1804,9 +1799,9 @@ function ConfiguratorContent() {
                   </span>
                 )}
               </div>
-              {priceBreakdown.isOfferActive && (
+              {priceBreakdown.isFestivalActive && priceBreakdown.totalSavings > 0 && (
                 <div className="flex justify-between text-emerald-400">
-                  <span>Diwali Savings</span>
+                  <span>{festivalLabel} Savings</span>
                   <span className="font-bold">-₹{priceBreakdown.totalSavings}</span>
                 </div>
               )}
@@ -1836,15 +1831,15 @@ function ConfiguratorContent() {
 
               <div className="text-right">
                 <div className="text-[10px] font-mono text-[#91A4C7] uppercase">
-                  {priceBreakdown.isOfferActive ? 'Diwali Subtotal' : 'Subtotal'}
+                  Subtotal
                 </div>
                 <div className="flex items-baseline gap-2 justify-end">
-                  {priceBreakdown.isOfferActive && (
+                  {priceBreakdown.isFestivalActive && priceBreakdown.totalSavings > 0 && (
                     <span className="text-xs font-mono text-[#91A4C7] line-through">
                       ₹{priceBreakdown.originalTotal}
                     </span>
                   )}
-                  <div className="text-2xl font-black text-[#FFD700] leading-none">₹{priceBreakdown.total}</div>
+                  <div className="text-2xl font-black text-[#00E5FF] leading-none">₹{priceBreakdown.total}</div>
                 </div>
               </div>
             </div>

@@ -15,10 +15,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import {
-  RETAIL_MRP_SIZE_PRICES,
-  BASE_SELLING_SIZE_PRICES,
-  DIWALI_SIZE_PRICES,
-  DEFAULT_SIZE_PRICES,
+  DEFAULT_SIZE_PRICING_MAP,
+  DEFAULT_STORE_PRICING_STATE,
+  StorePricingState,
   validateThreeTierPriceHierarchy,
 } from '@/lib/pricing';
 
@@ -29,13 +28,14 @@ interface CategoryData {
 
 interface ProductFormProps {
   categories: CategoryData[];
+  pricingConfig?: StorePricingState;
   initialData?: {
     id: string;
     title: string;
     description: string;
     price: number;
     MRP: number;
-    diwaliPrice?: number | null;
+    festivalPrice?: number | null;
     discount: number;
     SKU: string;
     categoryId: string;
@@ -50,7 +50,7 @@ interface ProductFormProps {
       price?: number | null;
       retailMrp?: number | null;
       baseSellingPrice?: number | null;
-      diwaliSellingPrice?: number | null;
+      festivalSellingPrice?: number | null;
       additionalPrice?: number | null;
       stock?: number;
       size?: {
@@ -68,38 +68,44 @@ const POSTER_SIZE_META = [
   { code: 'A6', label: 'A6', dimensions: '10.5 × 14.8 cm' },
 ] as const;
 
-export default function ProductForm({ categories, initialData }: ProductFormProps) {
+export default function ProductForm({
+  categories,
+  pricingConfig = DEFAULT_STORE_PRICING_STATE,
+  initialData,
+}: ProductFormProps) {
   const isEdit = !!initialData;
   const [isPending, startTransition] = useTransition();
   const [formError, setFormError] = useState<string | null>(null);
+  const sizeDefaults = pricingConfig.sizePricingDefaults ?? DEFAULT_SIZE_PRICING_MAP;
+  const isFestivalActive = pricingConfig.isFestivalPricingActive;
 
   const initialThreeTier = useMemo(() => {
     const defaults: Record<
       string,
-      { retailMrp: number; baseSellingPrice: number; diwaliSellingPrice: number }
+      { retailMrp: number; baseSellingPrice: number; festivalSellingPrice: number }
     > = {
       A3: {
-        retailMrp: RETAIL_MRP_SIZE_PRICES.A3,
-        baseSellingPrice: BASE_SELLING_SIZE_PRICES.A3,
-        diwaliSellingPrice: DIWALI_SIZE_PRICES.A3,
+        retailMrp: sizeDefaults.A3.retailMrp,
+        baseSellingPrice: sizeDefaults.A3.baseSellingPrice,
+        festivalSellingPrice: sizeDefaults.A3.festivalSellingPrice,
       },
       A4: {
         retailMrp:
           initialData?.MRP && initialData.MRP !== 999
-            ? Math.max(initialData.price || BASE_SELLING_SIZE_PRICES.A4, initialData.MRP)
-            : RETAIL_MRP_SIZE_PRICES.A4,
-        baseSellingPrice: initialData?.price || BASE_SELLING_SIZE_PRICES.A4,
-        diwaliSellingPrice: initialData?.diwaliPrice || DIWALI_SIZE_PRICES.A4,
+            ? Math.max(initialData.price || sizeDefaults.A4.baseSellingPrice, initialData.MRP)
+            : sizeDefaults.A4.retailMrp,
+        baseSellingPrice: initialData?.price || sizeDefaults.A4.baseSellingPrice,
+        festivalSellingPrice: initialData?.festivalPrice || sizeDefaults.A4.festivalSellingPrice,
       },
       A5: {
-        retailMrp: RETAIL_MRP_SIZE_PRICES.A5,
-        baseSellingPrice: BASE_SELLING_SIZE_PRICES.A5,
-        diwaliSellingPrice: DIWALI_SIZE_PRICES.A5,
+        retailMrp: sizeDefaults.A5.retailMrp,
+        baseSellingPrice: sizeDefaults.A5.baseSellingPrice,
+        festivalSellingPrice: sizeDefaults.A5.festivalSellingPrice,
       },
       A6: {
-        retailMrp: RETAIL_MRP_SIZE_PRICES.A6,
-        baseSellingPrice: BASE_SELLING_SIZE_PRICES.A6,
-        diwaliSellingPrice: DIWALI_SIZE_PRICES.A6,
+        retailMrp: sizeDefaults.A6.retailMrp,
+        baseSellingPrice: sizeDefaults.A6.baseSellingPrice,
+        festivalSellingPrice: sizeDefaults.A6.festivalSellingPrice,
       },
     };
 
@@ -123,30 +129,30 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
             : typeof v.price === 'number' && v.price > 0
             ? v.price
             : map[sizeName].baseSellingPrice;
-        const diwali =
-          typeof v.diwaliSellingPrice === 'number' && v.diwaliSellingPrice > 0
-            ? v.diwaliSellingPrice
-            : Math.min(base, DIWALI_SIZE_PRICES[sizeName] ?? base);
+        const festival =
+          typeof v.festivalSellingPrice === 'number' && v.festivalSellingPrice > 0
+            ? v.festivalSellingPrice
+            : Math.min(base, sizeDefaults[sizeName].festivalSellingPrice);
         const mrp =
           typeof v.retailMrp === 'number' && v.retailMrp > 0
             ? v.retailMrp
-            : Math.max(base, RETAIL_MRP_SIZE_PRICES[sizeName] ?? base);
+            : Math.max(base, sizeDefaults[sizeName].retailMrp);
 
         map[sizeName] = {
           retailMrp: mrp,
           baseSellingPrice: base,
-          diwaliSellingPrice: diwali,
+          festivalSellingPrice: festival,
         };
       }
     }
     return map;
-  }, [initialData]);
+  }, [initialData, sizeDefaults]);
 
   const [tierPrices, setTierPrices] = useState(initialThreeTier);
 
   const handleTierChange = (
     sizeCode: 'A3' | 'A4' | 'A5' | 'A6',
-    field: 'retailMrp' | 'baseSellingPrice' | 'diwaliSellingPrice',
+    field: 'retailMrp' | 'baseSellingPrice' | 'festivalSellingPrice',
     rawValue: string
   ) => {
     const parsed = rawValue === '' ? 0 : Number(rawValue);
@@ -170,8 +176,8 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
     for (const { code } of POSTER_SIZE_META) {
       const mrpVal = Number(formData.get(`mrp_${code}`));
       const baseVal = Number(formData.get(`price_${code}`));
-      const diwaliVal = Number(formData.get(`diwali_${code}`));
-      const check = validateThreeTierPriceHierarchy(mrpVal, baseVal, diwaliVal, `Size ${code}`);
+      const festivalVal = Number(formData.get(`festival_${code}`));
+      const check = validateThreeTierPriceHierarchy(mrpVal, baseVal, festivalVal, `Size ${code}`);
       if (!check.valid) {
         setFormError(check.error || `Invalid pricing hierarchy for size ${code}.`);
         return;
@@ -181,7 +187,7 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
     // Keep product-level A4 fields synchronized with A4 size inputs
     formData.set('MRP', String(formData.get('mrp_A4') ?? tierPrices.A4.retailMrp));
     formData.set('price', String(formData.get('price_A4') ?? tierPrices.A4.baseSellingPrice));
-    formData.set('diwaliPrice', String(formData.get('diwali_A4') ?? tierPrices.A4.diwaliSellingPrice));
+    formData.set('festivalPrice', String(formData.get('festival_A4') ?? tierPrices.A4.festivalSellingPrice));
 
     // Set checkboxes explicitly as strings
     formData.set('featured', e.currentTarget.featured.checked ? 'true' : 'false');
@@ -342,20 +348,32 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#C1121F]" />
               <h3 className="text-xs text-neutral-200 font-extrabold uppercase tracking-widest">
-                Three-Tier Size Pricing (Retail MRP • Base Selling Price • Diwali Selling Price)
+                Three-Tier Size Pricing (Retail MRP • Base Selling Price • Festival Selling Price)
               </h3>
             </div>
-            <span className="text-[9px] text-[#FF4D4D] bg-[#C1121F]/10 border border-[#C1121F]/30 px-2 py-0.5 rounded font-black uppercase tracking-wider">
-              Rule: Retail MRP ≥ Base Price ≥ Diwali Price
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link
+                href="/admin/pricing"
+                className={`text-[9px] px-2.5 py-0.5 rounded font-black uppercase tracking-wider border transition-colors ${
+                  isFestivalActive
+                    ? 'text-emerald-300 bg-emerald-950/50 border-emerald-600/50'
+                    : 'text-neutral-300 bg-neutral-900 border-neutral-800 hover:border-neutral-700'
+                }`}
+              >
+                Festival Pricing: {isFestivalActive ? 'ACTIVE' : 'INACTIVE'}
+              </Link>
+              <span className="text-[9px] text-[#FF4D4D] bg-[#C1121F]/10 border border-[#C1121F]/30 px-2 py-0.5 rounded font-black uppercase tracking-wider">
+                Rule: Retail MRP ≥ Base Price ≥ Festival Price
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {POSTER_SIZE_META.map(({ code, label, dimensions }) => {
               const current = tierPrices[code];
-              const defaultMrp = RETAIL_MRP_SIZE_PRICES[code];
-              const defaultBase = BASE_SELLING_SIZE_PRICES[code] ?? DEFAULT_SIZE_PRICES[code];
-              const defaultDiwali = DIWALI_SIZE_PRICES[code];
+              const defaultMrp = sizeDefaults[code].retailMrp;
+              const defaultBase = sizeDefaults[code].baseSellingPrice;
+              const defaultFestival = sizeDefaults[code].festivalSellingPrice;
 
               return (
                 <div
@@ -401,7 +419,7 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-[9px] text-neutral-300 font-bold uppercase tracking-wider">
-                        Base Selling Price
+                        Base Selling Price {!isFestivalActive && <span className="text-[#FF4D4D]">(LIVE)</span>}
                       </label>
                       <span className="text-[8px] text-neutral-600 font-mono">
                         Def: ₹{defaultBase}
@@ -427,14 +445,14 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
                     </div>
                   </div>
 
-                  {/* Field 3: Diwali Selling Price */}
+                  {/* Field 3: Festival Selling Price */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-[9px] text-neutral-300 font-bold uppercase tracking-wider">
-                        Diwali Selling Price
+                        Festival Selling Price {isFestivalActive && <span className="text-emerald-400">(LIVE)</span>}
                       </label>
                       <span className="text-[8px] text-neutral-600 font-mono">
-                        Def: ₹{defaultDiwali}
+                        Def: ₹{defaultFestival}
                       </span>
                     </div>
                     <div className="relative">
@@ -443,15 +461,15 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
                       </span>
                       <input
                         type="number"
-                        name={`diwali_${code}`}
-                        value={current.diwaliSellingPrice || ''}
+                        name={`festival_${code}`}
+                        value={current.festivalSellingPrice || ''}
                         onChange={(e) =>
-                          handleTierChange(code, 'diwaliSellingPrice', e.target.value)
+                          handleTierChange(code, 'festivalSellingPrice', e.target.value)
                         }
                         required
                         min="1"
                         step="0.01"
-                        placeholder={String(defaultDiwali)}
+                        placeholder={String(defaultFestival)}
                         className="w-full pl-7 pr-3 py-2 bg-neutral-900 border border-neutral-800 focus:border-[#C1121F] rounded-xl text-xs text-white focus:outline-none transition-all font-mono font-bold"
                       />
                     </div>
@@ -462,8 +480,12 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
           </div>
           <p className="text-[10px] text-neutral-500">
             Note: Retail MRP is strictly a reference strikethrough value and is never charged at
-            checkout. Customers pay the Diwali Selling Price during the active Diwali campaign, and
-            the Base Selling Price on normal days.
+            checkout. Customers pay the Base Selling Price on normal days, and the Festival Selling
+            Price only when an administrator explicitly activates Festival Pricing in{' '}
+            <Link href="/admin/pricing" className="text-[#FF4D4D] hover:underline font-bold">
+              Admin → Pricing
+            </Link>
+            .
           </p>
         </div>
 
@@ -513,20 +535,20 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
               />
             </div>
 
-            {/* Diwali Selling Price (Synced with A4) */}
+            {/* Festival Selling Price (Synced with A4) */}
             <div className="space-y-1.5">
               <label className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider block">
-                A4 Diwali Selling Price (₹)
+                A4 Festival Selling Price (₹)
               </label>
               <input
                 type="number"
-                name="diwaliPrice"
-                value={tierPrices.A4.diwaliSellingPrice || ''}
-                onChange={(e) => handleTierChange('A4', 'diwaliSellingPrice', e.target.value)}
+                name="festivalPrice"
+                value={tierPrices.A4.festivalSellingPrice || ''}
+                onChange={(e) => handleTierChange('A4', 'festivalSellingPrice', e.target.value)}
                 required
                 min="1"
                 step="0.01"
-                placeholder="16"
+                placeholder="20"
                 className="w-full px-4 py-3 bg-neutral-950 border border-neutral-900 rounded-xl text-xs text-white focus:outline-none focus:border-[#C1121F] transition-all font-mono"
               />
             </div>

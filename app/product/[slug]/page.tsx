@@ -5,6 +5,7 @@ import ProductDetails from '@/components/ProductDetails';
 import { notFound } from 'next/navigation';
 import { getProductRatingSummaryAction } from '@/app/actions/review';
 import { getCurrentUser } from '@/lib/auth';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,8 +49,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
     distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   };
 
-  // Fetch initial likes information on server-side
-  const user = await getCurrentUser();
+  // Fetch initial likes information and authoritative pricing config on server-side
+  const [user, pricingConfig] = await Promise.all([
+    getCurrentUser(),
+    getStorePricingConfig(),
+  ]);
   const [likesCount, userLike] = await Promise.all([
     prisma.productLike.count({
       where: { productId: product.id },
@@ -76,11 +80,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-12">
         {/* Interactive details section */}
-        <ProductDetails 
-          product={product} 
-          initialSummary={initialSummary} 
+        <ProductDetails
+          product={product}
+          initialSummary={initialSummary}
           initialLikesCount={initialLikesCount}
           initialIsLiked={initialIsLiked}
+          initialPricingConfig={pricingConfig}
         />
       </main>
 

@@ -22,12 +22,9 @@ import {
   getVariantUnitPrice,
   getVariantPricing,
   MINIMUM_ORDER_VALUE,
-  DIWALI_OFFER_START_MS,
-  DIWALI_OFFER_START_DISPLAY,
-  DIWALI_OFFER_END_DISPLAY,
+  StorePricingState,
 } from '@/lib/pricing';
 import PosterSizeReference from './PosterSizeReference';
-import { DiyaLamp } from './DiwaliDecorations';
 
 type ProductWithRelations = Prisma.ProductGetPayload<{
   include: {
@@ -65,16 +62,27 @@ interface ProductDetailsProps {
   initialSummary: RatingSummary;
   initialLikesCount: number;
   initialIsLiked: boolean;
+  initialPricingConfig?: StorePricingState;
 }
 
-export default function ProductDetails({ product, initialSummary, initialLikesCount, initialIsLiked }: ProductDetailsProps) {
-  const { addToCart, previewPhase, liveOfferStatus } = useCart();
+export default function ProductDetails({
+  product,
+  initialSummary,
+  initialLikesCount,
+  initialIsLiked,
+  initialPricingConfig,
+}: ProductDetailsProps) {
+  const { addToCart, pricingConfig: ctxPricingConfig } = useCart();
   const router = useRouter();
 
-  const effectivePhase = previewPhase ?? liveOfferStatus.phase;
-  const isExpired = effectivePhase === 'EXPIRED';
-  const isUpcoming = effectivePhase === 'UPCOMING';
-  const isOfferActive = effectivePhase === 'ACTIVE';
+  const activeConfig =
+    ctxPricingConfig.updatedAt !== undefined
+      ? ctxPricingConfig
+      : initialPricingConfig ?? ctxPricingConfig;
+
+  const isFestivalActive = activeConfig.isFestivalPricingActive;
+  const festivalLabel = activeConfig.festivalLabel || 'Festival Offer';
+  const sizeDefaults = activeConfig.sizePricingDefaults;
 
   // Gallery active index state
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -259,13 +267,12 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
         dimensions: string;
         retailMrp: number;
         baseSellingPrice: number;
-        diwaliSellingPrice: number;
-        originalPrice: number;
-        diwaliPrice: number;
-        savings: number;
+        festivalSellingPrice: number;
+        effectivePrice: number;
+        festivalSavings: number;
         normalDaySavings: number;
         mrpSavings: number;
-        discountPercentage: number;
+        mrpDiscountPercentage: number;
       }
     >();
     product.variants.forEach((v) => {
@@ -273,10 +280,10 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
         const sizePricing = getVariantPricing(
           v,
           product.price,
-          new Date(DIWALI_OFFER_START_MS),
-          effectivePhase,
+          isFestivalActive,
           product.MRP,
-          product.diwaliPrice
+          product.festivalPrice,
+          sizeDefaults
         );
         const existing = map.get(v.size.id);
         if (!existing) {
@@ -286,13 +293,12 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
             dimensions: SIZE_DISPLAY_DIMENSIONS[v.size.name] || v.size.dimensions,
             retailMrp: sizePricing.retailMrp,
             baseSellingPrice: sizePricing.baseSellingPrice,
-            diwaliSellingPrice: sizePricing.diwaliSellingPrice,
-            originalPrice: sizePricing.originalPrice,
-            diwaliPrice: sizePricing.diwaliPrice,
-            savings: sizePricing.savings,
+            festivalSellingPrice: sizePricing.festivalSellingPrice,
+            effectivePrice: sizePricing.effectivePrice,
+            festivalSavings: sizePricing.festivalSavings,
             normalDaySavings: sizePricing.normalDaySavings,
             mrpSavings: sizePricing.mrpSavings,
-            discountPercentage: sizePricing.discountPercentage,
+            mrpDiscountPercentage: sizePricing.mrpDiscountPercentage,
           });
         }
       }
@@ -300,7 +306,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
     return Array.from(map.values()).sort(
       (a, b) => ALLOWED_SIZES.indexOf(a.name) - ALLOWED_SIZES.indexOf(b.name)
     );
-  }, [product.variants, product.price, product.MRP, product.diwaliPrice, effectivePhase, ALLOWED_SIZES, SIZE_DISPLAY_DIMENSIONS]);
+  }, [product.variants, product.price, product.MRP, product.festivalPrice, isFestivalActive, sizeDefaults, ALLOWED_SIZES, SIZE_DISPLAY_DIMENSIONS]);
 
   // Default size: prioritize A4, fallback to first available size
   const defaultSizeId = useMemo(() => {
@@ -331,21 +337,23 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
     if (matching.length === 1) return matching[0];
 
     return [...matching].sort(
-      (a, b) => getVariantUnitPrice(a, product.price) - getVariantUnitPrice(b, product.price)
+      (a, b) =>
+        getVariantUnitPrice(a, product.price, isFestivalActive, product.MRP, product.festivalPrice, sizeDefaults) -
+        getVariantUnitPrice(b, product.price, isFestivalActive, product.MRP, product.festivalPrice, sizeDefaults)
     )[0];
-  }, [product.variants, product.price, selectedSizeId]);
+  }, [product.variants, product.price, product.MRP, product.festivalPrice, isFestivalActive, sizeDefaults, selectedSizeId]);
 
   // Resolved size pricing for currently selected size
   const activeSizePricing = useMemo(() => {
     return getVariantPricing(
       selectedVariant,
       product.price,
-      new Date(DIWALI_OFFER_START_MS),
-      effectivePhase,
+      isFestivalActive,
       product.MRP,
-      product.diwaliPrice
+      product.festivalPrice,
+      sizeDefaults
     );
-  }, [selectedVariant, product.price, product.MRP, product.diwaliPrice, effectivePhase]);
+  }, [selectedVariant, product.price, product.MRP, product.festivalPrice, isFestivalActive, sizeDefaults]);
 
   // Trigger add to cart
   const handleAddToCart = async () => {
@@ -479,7 +487,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
   return (
     <div className="space-y-10">
       {/* Breadcrumbs / Back button */}
-      <div className="flex items-center justify-between border-b border-amber-500/20 pb-5">
+      <div className="flex items-center justify-between border-b border-neutral-900 pb-5">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-white transition-colors group"
@@ -487,7 +495,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
           <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform duration-350" />
           Back to storefront
         </Link>
-        <span className="text-[10px] font-mono uppercase bg-neutral-950 border border-amber-500/25 text-amber-300 px-3.5 py-1.5 rounded-full tracking-widest shadow-sm">
+        <span className="text-[10px] font-mono uppercase bg-neutral-950 border border-neutral-900 text-neutral-400 px-3.5 py-1.5 rounded-full tracking-widest shadow-sm">
           SKU: {selectedVariant?.SKU || product.SKU}
         </span>
       </div>
@@ -495,7 +503,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Left Side: Product Gallery */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="relative aspect-[3/4] w-full bg-neutral-950 border border-amber-500/25 rounded-3xl overflow-hidden shadow-2xl shadow-black/90">
+          <div className="relative aspect-[3/4] w-full bg-neutral-950 border border-neutral-900 rounded-3xl overflow-hidden shadow-2xl shadow-black/90">
             {images.map((img, idx) => (
               <div
                 key={img.id || idx}
@@ -515,7 +523,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
             ))}
 
             {/* Top Glowing atmospheric bar */}
-            <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-transparent via-[#FFD700] to-transparent z-20"></div>
+            <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-transparent via-[#C1121F] to-transparent z-20"></div>
 
             {/* Previous/Next Manual Controls */}
             {images.length > 1 && (
@@ -544,7 +552,7 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
                   <button
                     key={idx}
                     onClick={() => setActiveImageIndex(idx)}
-                    className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeImageIndex === idx ? 'bg-[#FFD700] scale-125 w-3.5' : 'bg-white/40 hover:bg-white/80'
+                    className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${activeImageIndex === idx ? 'bg-[#C1121F] scale-125 w-3.5' : 'bg-white/40 hover:bg-white/80'
                       }`}
                     aria-label={`View image ${idx + 1}`}
                   />
@@ -565,11 +573,11 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
                     onClick={() => setActiveImageIndex(idx)}
                     className="flex flex-col items-center gap-2 cursor-pointer group flex-shrink-0"
                   >
-                    <div className={`relative w-20 h-24 rounded-2xl border-2 overflow-hidden bg-neutral-950 transition-all duration-300 ${activeImageIndex === idx ? 'border-[#FFD700] shadow-lg shadow-amber-950/20' : 'border-neutral-900 group-hover:border-neutral-700'
+                    <div className={`relative w-20 h-24 rounded-2xl border-2 overflow-hidden bg-neutral-950 transition-all duration-300 ${activeImageIndex === idx ? 'border-[#C1121F] shadow-lg shadow-red-950/20' : 'border-neutral-900 group-hover:border-neutral-700'
                       }`}>
                       <Image src={img.url} alt={label} fill sizes="80px" className="object-cover" />
                     </div>
-                    <span className={`text-[9px] uppercase font-black tracking-widest transition-colors duration-300 ${activeImageIndex === idx ? 'text-[#FFD700]' : 'text-neutral-500 group-hover:text-neutral-350'
+                    <span className={`text-[9px] uppercase font-black tracking-widest transition-colors duration-300 ${activeImageIndex === idx ? 'text-[#FF4D4D]' : 'text-neutral-500 group-hover:text-neutral-350'
                       }`}>
                       {label}
                     </span>
@@ -581,19 +589,19 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
         </div>
 
         {/* Right Side: Product Customizer & Details */}
-        <div className="lg:col-span-5 space-y-7 bg-[#0F0A0C] p-6 sm:p-8 rounded-3xl border border-amber-500/25 shadow-xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-36 h-36 rounded-full bg-[#FFD700]/10 blur-3xl pointer-events-none" />
+        <div className="lg:col-span-5 space-y-7 bg-[#0F0F0F] p-6 sm:p-8 rounded-3xl border border-neutral-900 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-36 h-36 rounded-full bg-[#C1121F]/8 blur-3xl pointer-events-none" />
 
           {/* Header Info */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[#FFD700] font-black uppercase tracking-widest block">
+              <span className="text-xs text-[#FF4D4D] font-black uppercase tracking-widest block">
                 {product.category?.name || 'Catalog'}
               </span>
-              {!isExpired && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#C1121F] via-[#FF7B00] to-[#FFD700] text-black text-[9px] font-black uppercase tracking-widest shadow">
+              {isFestivalActive && activeSizePricing.festivalSavings > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[9px] font-black uppercase tracking-widest">
                   <Sparkles className="w-2.5 h-2.5" />
-                  DIWALI SPECIAL OFFER
+                  {festivalLabel}
                 </span>
               )}
             </div>
@@ -625,99 +633,63 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
             </div>
           </div>
 
-          {/* Festive Pricing Block (Three-Tier during Diwali Active, Upcoming Preview before 12 Nov 1 PM, Two-Tier when Expired) */}
-          <div className="bg-gradient-to-b from-[#17090D] to-[#0B0406] p-5 border border-[#FFD700]/35 rounded-2xl shadow-inner space-y-3 relative overflow-hidden">
-            {isOfferActive ? (
-              <div className="flex items-center justify-between gap-3 animate-price-pop">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
-                    <span className="text-neutral-400">
-                      Retail MRP:{' '}
-                      <span className="line-through decoration-neutral-500 decoration-2 font-bold text-neutral-300">
-                        ₹{activeSizePricing.retailMrp}
-                      </span>
+          {/* Dynamic Three-Tier Pricing Block */}
+          <div className="bg-neutral-950/80 p-5 border border-neutral-900 rounded-2xl shadow-inner space-y-2.5 relative overflow-hidden">
+            {isFestivalActive ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
+                  <span className="text-neutral-400">
+                    Retail MRP:{' '}
+                    <span className="line-through decoration-neutral-500 decoration-2 font-bold text-neutral-300">
+                      ₹{activeSizePricing.retailMrp}
                     </span>
-                    <span className="text-neutral-300">
-                      Normal Selling Price:{' '}
-                      <span className="line-through decoration-[#FF4D4D] decoration-2 font-bold text-amber-200/80">
+                  </span>
+                  {activeSizePricing.baseSellingPrice > activeSizePricing.effectivePrice && (
+                    <span className="text-neutral-400">
+                      Base Price:{' '}
+                      <span className="line-through decoration-[#FF4D4D] decoration-2 font-bold text-neutral-300">
                         ₹{activeSizePricing.baseSellingPrice}
                       </span>
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-r from-[#C1121F] via-[#FF7B00] to-[#FFD700] text-black text-[9px] font-black uppercase tracking-widest">
-                      DIWALI EXTENDED OFFER
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-amber-300">
-                      DIWALI EXTENDED OFFER:
-                    </span>
-                    <span className="text-3xl sm:text-4xl font-mono font-black text-[#FFD700] drop-shadow-[0_0_12px_rgba(255,215,0,0.4)]">
-                      ₹{activeSizePricing.diwaliSellingPrice}
-                    </span>
+                  )}
+                </div>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <span className="text-3xl sm:text-4xl font-mono font-black text-white">
+                    ₹{activeSizePricing.effectivePrice}
+                  </span>
+                  {activeSizePricing.mrpDiscountPercentage > 0 && (
                     <span className="bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg tracking-widest">
-                      Additional Diwali Savings: ₹{activeSizePricing.savings} ({activeSizePricing.discountPercentage}% OFF)
+                      {activeSizePricing.mrpDiscountPercentage}% OFF • Save ₹{activeSizePricing.mrpSavings}
                     </span>
-                  </div>
-                  <p className="text-[10px] font-mono font-semibold text-amber-200/85">
-                    🪔 Valid during the 48-hour Grand Diwali Extended Offer ({DIWALI_OFFER_START_DISPLAY} – {DIWALI_OFFER_END_DISPLAY})
-                  </p>
+                  )}
                 </div>
-                <div className="hidden sm:block shrink-0">
-                  <DiyaLamp size="sm" delayMs={100} />
-                </div>
-              </div>
-            ) : isUpcoming ? (
-              <div className="flex items-center justify-between gap-3 animate-price-pop">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
-                    <span className="text-neutral-400">
-                      Retail MRP:{' '}
-                      <span className="line-through decoration-neutral-500 decoration-2 font-bold text-neutral-300">
-                        ₹{activeSizePricing.retailMrp}
-                      </span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[9px] font-black uppercase tracking-widest">
-                      EXTENDED DIWALI OFFER STARTS 12 NOV, 1:00 PM IST
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-neutral-200">
-                      Current Selling Price:
-                    </span>
-                    <span className="text-3xl sm:text-4xl font-mono font-black text-white">
-                      ₹{activeSizePricing.baseSellingPrice}
-                    </span>
-                    <span className="bg-amber-950/80 border border-[#FFD700]/45 text-[#FFD700] text-[10px] font-black uppercase px-2.5 py-1 rounded-lg tracking-widest">
-                      Diwali Extended Price: ₹{activeSizePricing.diwaliSellingPrice} (Save ₹{activeSizePricing.savings})
-                    </span>
-                  </div>
-                  <p className="text-[10px] font-mono font-semibold text-amber-200/85">
-                    🪔 ₹{activeSizePricing.diwaliSellingPrice} Extended Offer unlocks {DIWALI_OFFER_START_DISPLAY} – {DIWALI_OFFER_END_DISPLAY}
-                  </p>
-                </div>
-                <div className="hidden sm:block shrink-0">
-                  <DiyaLamp size="sm" delayMs={100} />
-                </div>
+                <p className="text-[10px] font-mono font-semibold text-emerald-400 uppercase tracking-wider">
+                  {festivalLabel} Price Applied ({activeSizePricing.sizeName})
+                </p>
               </div>
             ) : (
-              <div className="space-y-1">
-                <div className="text-xs font-mono text-neutral-400">
-                  Retail MRP:{' '}
-                  <span className="line-through decoration-neutral-500 decoration-2 font-bold text-neutral-300">
-                    ₹{activeSizePricing.retailMrp}
+              <div className="space-y-1.5">
+                {activeSizePricing.retailMrp > activeSizePricing.effectivePrice && (
+                  <div className="text-xs font-mono text-neutral-400">
+                    Retail MRP:{' '}
+                    <span className="line-through decoration-neutral-500 decoration-2 font-bold text-neutral-300">
+                      ₹{activeSizePricing.retailMrp}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-baseline gap-3.5 flex-wrap">
+                  <span className="text-3xl sm:text-4xl font-mono font-black text-white">
+                    ₹{activeSizePricing.effectivePrice}
                   </span>
+                  {activeSizePricing.mrpDiscountPercentage > 0 && (
+                    <span className="bg-[#C1121F]/15 border border-[#C1121F]/40 text-[#FF4D4D] text-[10px] font-black uppercase px-2.5 py-1 rounded-lg tracking-widest">
+                      {activeSizePricing.mrpDiscountPercentage}% OFF • Save ₹{activeSizePricing.mrpSavings}
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-baseline gap-3.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-neutral-300">
-                    Selling Price:
-                  </span>
-                  <span className="text-3xl font-mono font-black text-white">
-                    ₹{activeSizePricing.baseSellingPrice.toFixed(2)}
-                  </span>
-                  <span className="text-[10px] font-mono text-emerald-400 uppercase font-bold">
-                    Save ₹{activeSizePricing.normalDaySavings} off MRP ({activeSizePricing.sizeName})
-                  </span>
-                </div>
+                <p className="text-[10px] font-mono text-neutral-500 uppercase font-bold">
+                  Inclusive of all taxes • Standard {activeSizePricing.sizeName} Print
+                </p>
               </div>
             )}
           </div>
@@ -736,9 +708,9 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-[10px] text-neutral-300 font-black uppercase tracking-widest block">
-                  Select Poster Size &amp; Festive Offer
+                  Select Poster Size
                 </label>
-                <span className="text-[9px] font-mono text-amber-300 font-bold uppercase">
+                <span className="text-[9px] font-mono text-neutral-400 font-bold uppercase">
                   Min. Order: ₹{MINIMUM_ORDER_VALUE}
                 </span>
               </div>
@@ -752,52 +724,35 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
                       onClick={() => setSelectedSizeId(size.id)}
                       className={`px-4 py-3.5 rounded-2xl border text-left cursor-pointer transition-all duration-300 active:scale-98 ${
                         isSelected
-                          ? 'border-[#FFD700] bg-gradient-to-br from-[#FFD700]/15 to-[#C1121F]/15 text-white shadow-[0_0_20px_rgba(255,215,0,0.2)]'
-                          : 'border-neutral-800 bg-neutral-950/60 text-neutral-400 hover:border-amber-500/50 hover:text-white'
+                          ? 'border-[#C1121F] bg-[#C1121F]/10 text-white shadow-[0_0_20px_rgba(193,18,31,0.18)]'
+                          : 'border-neutral-800 bg-neutral-950/60 text-neutral-400 hover:border-neutral-700 hover:text-white'
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-black uppercase tracking-wider text-white">{size.name}</span>
-                        {isOfferActive ? (
-                          <div className="flex items-baseline gap-1.5 font-mono">
-                            <span
-                              className="text-[10px] text-neutral-500 line-through"
-                              title={`Retail MRP: ₹${size.retailMrp}`}
-                            >
-                              ₹{size.retailMrp}
-                            </span>
-                            <span
-                              className="text-[11px] text-neutral-400 line-through decoration-[#FF4D4D]"
-                              title={`Base Selling Price: ₹${size.baseSellingPrice}`}
-                            >
-                              ₹{size.baseSellingPrice}
-                            </span>
-                            <span className="text-sm font-black text-[#FFD700]">
-                              ₹{size.diwaliSellingPrice}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex items-baseline gap-1.5 font-mono">
+                        <div className="flex items-baseline gap-1.5 font-mono">
+                          {size.retailMrp > size.effectivePrice && (
                             <span className="text-[10px] text-neutral-500 line-through">
                               ₹{size.retailMrp}
                             </span>
-                            <span className="text-xs font-mono font-black text-white">
+                          )}
+                          {isFestivalActive && size.baseSellingPrice > size.effectivePrice && (
+                            <span className="text-[10px] text-neutral-400 line-through decoration-[#FF4D4D]">
                               ₹{size.baseSellingPrice}
                             </span>
-                          </div>
-                        )}
+                          )}
+                          <span className="text-sm font-black text-white">
+                            ₹{size.effectivePrice}
+                          </span>
+                        </div>
                       </div>
                       <div className="flex items-center justify-between mt-1.5">
                         <span className="text-[10px] text-neutral-400 font-bold">{size.dimensions}</span>
-                        {isOfferActive ? (
+                        {size.mrpDiscountPercentage > 0 && (
                           <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-400">
-                            SAVE ₹{size.savings}
+                            {size.mrpDiscountPercentage}% OFF
                           </span>
-                        ) : isUpcoming ? (
-                          <span className="text-[8.5px] font-black uppercase tracking-wider text-[#FFD700]">
-                            DIWALI: ₹{size.diwaliSellingPrice}
-                          </span>
-                        ) : null}
+                        )}
                       </div>
                     </button>
                   );
@@ -873,17 +828,17 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
                 disabled={isAdding || isJustAdded || !selectedVariant || selectedVariant.stock <= 0}
                 className={`flex-1 inline-flex items-center justify-center gap-2.5 py-4 rounded-2xl font-black uppercase text-xs tracking-widest transition-all duration-300 disabled:cursor-not-allowed cursor-pointer shadow-lg active:scale-97 ${isJustAdded
                     ? 'bg-emerald-600 text-white hover:scale-100 shadow-emerald-950/20'
-                    : 'bg-gradient-to-r from-[#C1121F] via-[#FF7B00] to-[#FFD700] text-black hover:scale-103 diwali-button-glow'
+                    : 'bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] text-white hover:scale-103 fiery-button-glow'
                   }`}
               >
                 {isJustAdded ? <Check className="w-4.5 h-4.5 animate-pulse" /> : <ShoppingBag className="w-4.5 h-4.5" />}
-                {isAdding ? 'ADDING TO CART...' : isJustAdded ? 'ADDED TO CART! 🪔' : selectedVariant && selectedVariant.stock <= 0 ? 'OUT OF STOCK' : 'ADD TO CART'}
+                {isAdding ? 'ADDING TO CART...' : isJustAdded ? 'ADDED TO CART!' : selectedVariant && selectedVariant.stock <= 0 ? 'OUT OF STOCK' : 'ADD TO CART'}
               </button>
 
               <button
                 onClick={handleBuyNow}
                 disabled={isBuying || !selectedVariant || selectedVariant.stock <= 0}
-                className="flex-1 inline-flex items-center justify-center gap-2.5 bg-neutral-950 border border-[#FFD700]/60 text-[#FFD700] py-4 rounded-2xl font-black uppercase text-xs tracking-widest transition-all duration-300 hover:bg-[#FFD700]/10 hover:border-[#FFD700] active:scale-97 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-2.5 bg-neutral-950 border border-neutral-800 hover:border-[#C1121F] text-white py-4 rounded-2xl font-black uppercase text-xs tracking-widest transition-all duration-300 hover:bg-[#C1121F]/10 active:scale-97 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isBuying ? 'PROCESSING...' : 'BUY NOW'}
               </button>
@@ -893,15 +848,15 @@ export default function ProductDetails({ product, initialSummary, initialLikesCo
           {/* Trust points */}
           <div className="grid grid-cols-3 gap-3 pt-6 border-t border-neutral-900 text-[9px] text-neutral-400 text-center font-black uppercase tracking-widest">
             <div className="flex flex-col items-center gap-1.5 py-2.5 bg-neutral-950/30 rounded-xl border border-neutral-900/60">
-              <ShieldCheck className="w-5 h-5 text-[#FFD700]" />
+              <ShieldCheck className="w-5 h-5 text-[#C1121F]" />
               Secure Pay &amp; COD
             </div>
             <div className="flex flex-col items-center gap-1.5 py-2.5 bg-neutral-950/30 rounded-xl border border-neutral-900/60">
-              <Truck className="w-5 h-5 text-[#FFD700]" />
+              <Truck className="w-5 h-5 text-[#C1121F]" />
               Fast Ship
             </div>
             <div className="flex flex-col items-center gap-1.5 py-2.5 bg-neutral-950/30 rounded-xl border border-neutral-900/60">
-              <RefreshCw className="w-5 h-5 text-[#FFD700]" />
+              <RefreshCw className="w-5 h-5 text-[#C1121F]" />
               Easy Return
             </div>
           </div>

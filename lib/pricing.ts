@@ -1,21 +1,33 @@
 /**
- * Centralized Three-Tier Promotional & Base Pricing Configuration for HellFire Prints
- * Includes strict IST time-bounded validation for The Grand Diwali Sale 2026.
+ * Centralized Three-Tier Dynamic Pricing Engine for HellFire Prints
  *
- * Pricing Hierarchy:
- *   Retail MRP >= Base Selling Price >= Diwali Selling Price >= 0
+ * Three Independent Pricing Tiers per Poster Size:
+ *   1. Retail MRP            — Original reference price displayed to customers (NEVER charged at checkout).
+ *   2. Base Selling Price    — Normal selling price active throughout the year (when Festival Pricing is OFF).
+ *   3. Festival Selling Price — Special discounted selling price active ONLY when an Administrator
+ *                               explicitly activates Festival Pricing.
+ *
+ * Hierarchy Rule:
+ *   Retail MRP >= Base Selling Price >= Festival Selling Price > 0
  *
  * Price Selection Rule:
- *   - Active Diwali Sale: Final Selling Price = Diwali Selling Price
- *   - Normal Days / Expired: Final Selling Price = Base Selling Price
- *   - Retail MRP is strictly a reference/strikethrough display value and is NEVER charged at checkout.
+ *   IF isFestivalPricingActive === true  -> effectivePrice = festivalSellingPrice
+ *   ELSE                                 -> effectivePrice = baseSellingPrice
  */
 
 export type PosterSizeCode = 'A3' | 'A4' | 'A5' | 'A6';
-export type DiwaliOfferPhase = 'UPCOMING' | 'ACTIVE' | 'EXPIRED';
+
+export const STANDARD_POSTER_SIZES: readonly PosterSizeCode[] = ['A3', 'A4', 'A5', 'A6'] as const;
+
+export const POSTER_SIZE_DIMENSIONS: Record<PosterSizeCode, string> = {
+  A3: '29.7 × 42 cm',
+  A4: '21 × 29.7 cm',
+  A5: '14.8 × 21 cm',
+  A6: '10.5 × 14.8 cm',
+};
 
 /**
- * Tier 1: Authoritative Default Retail MRP (in INR ₹) per poster size
+ * Tier 1: Fallback Default Retail MRP (in INR ₹) per poster size
  */
 export const RETAIL_MRP_SIZE_PRICES: Record<string, number> = {
   A3: 99,
@@ -25,7 +37,7 @@ export const RETAIL_MRP_SIZE_PRICES: Record<string, number> = {
 };
 
 /**
- * Tier 2: Authoritative Default Base Selling Prices (Normal Days, in INR ₹) per poster size
+ * Tier 2: Fallback Default Base Selling Prices (Normal Days, in INR ₹) per poster size
  */
 export const BASE_SELLING_SIZE_PRICES: Record<string, number> = {
   A3: 49,
@@ -35,23 +47,9 @@ export const BASE_SELLING_SIZE_PRICES: Record<string, number> = {
 };
 
 /**
- * Backward-compatible alias for Base Selling Prices per poster size
+ * Tier 3: Fallback Default Festival Selling Prices (Active Festival Mode, in INR ₹) per poster size
  */
-export const ORIGINAL_SIZE_PRICES: Record<string, number> = {
-  ...BASE_SELLING_SIZE_PRICES,
-};
-
-/**
- * Backward-compatible alias for Regular / Base Selling Prices per poster size
- */
-export const REGULAR_SIZE_PRICES: Record<string, number> = {
-  ...BASE_SELLING_SIZE_PRICES,
-};
-
-/**
- * Tier 3: Authoritative Default Diwali Extended Offer 2026 Selling Prices (in INR ₹) per poster size
- */
-export const DIWALI_SIZE_PRICES: Record<string, number> = {
+export const FESTIVAL_SIZE_PRICES: Record<string, number> = {
   A3: 40,
   A4: 20,
   A5: 10,
@@ -59,8 +57,12 @@ export const DIWALI_SIZE_PRICES: Record<string, number> = {
 };
 
 /**
- * Default size prices alias (Base Selling Prices) preserved for Admin Product Form & backward compatibility
+ * Backward-compatible aliases for Base Selling Prices
  */
+export const ORIGINAL_SIZE_PRICES: Record<string, number> = {
+  ...BASE_SELLING_SIZE_PRICES,
+};
+
 export const DEFAULT_SIZE_PRICES: Record<string, number> = {
   ...BASE_SELLING_SIZE_PRICES,
 };
@@ -70,35 +72,55 @@ export const DEFAULT_SIZE_PRICES: Record<string, number> = {
  */
 export const MINIMUM_ORDER_VALUE = 30;
 
-/**
- * Strict Grand Diwali Extended Offer 2026 Validity Window in Asia/Kolkata (IST, UTC+05:30)
- * Start: 12 November 2026 — 1:00 PM IST (2026-11-12T07:30:00Z UTC)
- * End:   14 November 2026 — 1:00 PM IST (2026-11-14T07:30:00Z UTC)
- * Duration: 48 Hours
- */
-export const DIWALI_OFFER_TIMEZONE = 'Asia/Kolkata';
-export const DIWALI_OFFER_START_ISO = '2026-11-12T13:00:00+05:30';
-export const DIWALI_OFFER_START_UTC_ISO = '2026-11-12T07:30:00Z';
-export const DIWALI_OFFER_END_ISO = '2026-11-14T13:00:00+05:30';
-export const DIWALI_OFFER_END_UTC_ISO = '2026-11-14T07:30:00Z';
-
-export const DIWALI_OFFER_START_MS = Date.parse(DIWALI_OFFER_START_ISO);
-export const DIWALI_OFFER_END_MS = Date.parse(DIWALI_OFFER_END_ISO);
-
-export const DIWALI_OFFER_START_DISPLAY = '12 November 2026 — 1:00 PM IST';
-export const DIWALI_OFFER_END_DISPLAY = '14 November 2026 — 1:00 PM IST';
-
 export interface ThreeTierPriceValues {
   retailMrp: number;
   baseSellingPrice: number;
-  diwaliSellingPrice: number;
+  festivalSellingPrice: number;
 }
 
 export interface CustomThreeTierPriceInput {
   retailMrp?: number | null;
   baseSellingPrice?: number | null;
-  diwaliSellingPrice?: number | null;
+  festivalSellingPrice?: number | null;
 }
+
+export type SizePricingDefaultsMap = Record<PosterSizeCode, ThreeTierPriceValues>;
+
+export interface StorePricingState {
+  isFestivalPricingActive: boolean;
+  festivalLabel: string;
+  sizePricingDefaults: SizePricingDefaultsMap;
+  updatedAt?: string;
+}
+
+export const DEFAULT_SIZE_PRICING_MAP: SizePricingDefaultsMap = {
+  A3: {
+    retailMrp: RETAIL_MRP_SIZE_PRICES.A3,
+    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A3,
+    festivalSellingPrice: FESTIVAL_SIZE_PRICES.A3,
+  },
+  A4: {
+    retailMrp: RETAIL_MRP_SIZE_PRICES.A4,
+    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A4,
+    festivalSellingPrice: FESTIVAL_SIZE_PRICES.A4,
+  },
+  A5: {
+    retailMrp: RETAIL_MRP_SIZE_PRICES.A5,
+    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A5,
+    festivalSellingPrice: FESTIVAL_SIZE_PRICES.A5,
+  },
+  A6: {
+    retailMrp: RETAIL_MRP_SIZE_PRICES.A6,
+    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A6,
+    festivalSellingPrice: FESTIVAL_SIZE_PRICES.A6,
+  },
+};
+
+export const DEFAULT_STORE_PRICING_STATE: StorePricingState = {
+  isFestivalPricingActive: false,
+  festivalLabel: 'Festival Offer',
+  sizePricingDefaults: DEFAULT_SIZE_PRICING_MAP,
+};
 
 /**
  * Round monetary value to at most 2 decimal places
@@ -107,48 +129,101 @@ export function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function isPositiveNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && val > 0;
+}
+
+/**
+ * Safely normalize raw JSON sizePricingDefaults from PostgreSQL into a complete SizePricingDefaultsMap
+ */
+export function normalizeSizePricingDefaults(raw: unknown): SizePricingDefaultsMap {
+  const result: SizePricingDefaultsMap = {
+    A3: { ...DEFAULT_SIZE_PRICING_MAP.A3 },
+    A4: { ...DEFAULT_SIZE_PRICING_MAP.A4 },
+    A5: { ...DEFAULT_SIZE_PRICING_MAP.A5 },
+    A6: { ...DEFAULT_SIZE_PRICING_MAP.A6 },
+  };
+
+  if (!raw || typeof raw !== 'object') {
+    return result;
+  }
+
+  const record = raw as Record<string, unknown>;
+  for (const code of STANDARD_POSTER_SIZES) {
+    const entry = record[code];
+    if (entry && typeof entry === 'object') {
+      const e = entry as Record<string, unknown>;
+      const base = isPositiveNumber(e.baseSellingPrice)
+        ? roundCurrency(e.baseSellingPrice)
+        : result[code].baseSellingPrice;
+      const mrp = isPositiveNumber(e.retailMrp)
+        ? roundCurrency(Math.max(base, e.retailMrp))
+        : roundCurrency(Math.max(base, result[code].retailMrp));
+      const festival = isPositiveNumber(e.festivalSellingPrice)
+        ? roundCurrency(Math.min(base, e.festivalSellingPrice))
+        : roundCurrency(Math.min(base, result[code].festivalSellingPrice));
+
+      result[code] = {
+        retailMrp: mrp,
+        baseSellingPrice: base,
+        festivalSellingPrice: festival,
+      };
+    }
+  }
+
+  return result;
+}
+
 /**
  * Validate the Three-Tier Pricing hierarchy:
- *   Retail MRP >= Base Selling Price >= Diwali Selling Price >= 0
+ *   Retail MRP >= Base Selling Price >= Festival Selling Price > 0
  */
 export function validateThreeTierPriceHierarchy(
   retailMrp: number,
   baseSellingPrice: number,
-  diwaliSellingPrice: number,
+  festivalSellingPrice: number,
   label: string = 'Poster'
 ): { valid: boolean; error?: string; normalized: ThreeTierPriceValues } {
   if (
     typeof retailMrp !== 'number' ||
     typeof baseSellingPrice !== 'number' ||
-    typeof diwaliSellingPrice !== 'number' ||
+    typeof festivalSellingPrice !== 'number' ||
     !Number.isFinite(retailMrp) ||
     !Number.isFinite(baseSellingPrice) ||
-    !Number.isFinite(diwaliSellingPrice)
+    !Number.isFinite(festivalSellingPrice)
   ) {
     return {
       valid: false,
-      error: `${label}: All three prices (Retail MRP, Base Selling Price, Diwali Selling Price) must be valid numbers.`,
-      normalized: { retailMrp: 0, baseSellingPrice: 0, diwaliSellingPrice: 0 },
+      error: `${label}: All three prices (Retail MRP, Base Selling Price, Festival Selling Price) must be valid numbers.`,
+      normalized: { retailMrp: 0, baseSellingPrice: 0, festivalSellingPrice: 0 },
     };
   }
 
   const normMrp = roundCurrency(retailMrp);
   const normBase = roundCurrency(baseSellingPrice);
-  const normDiwali = roundCurrency(diwaliSellingPrice);
+  const normFestival = roundCurrency(festivalSellingPrice);
 
-  if (normMrp < 0 || normBase < 0 || normDiwali < 0) {
+  if (normMrp < 0 || normBase < 0 || normFestival < 0) {
     return {
       valid: false,
       error: `${label}: Negative prices are not permitted.`,
-      normalized: { retailMrp: normMrp, baseSellingPrice: normBase, diwaliSellingPrice: normDiwali },
+      normalized: {
+        retailMrp: normMrp,
+        baseSellingPrice: normBase,
+        festivalSellingPrice: normFestival,
+      },
     };
   }
 
-  if (normBase <= 0 || normDiwali <= 0 || normMrp <= 0) {
+  if (normBase <= 0 || normFestival <= 0 || normMrp <= 0) {
     return {
       valid: false,
       error: `${label}: All prices must be greater than ₹0.`,
-      normalized: { retailMrp: normMrp, baseSellingPrice: normBase, diwaliSellingPrice: normDiwali },
+      normalized: {
+        retailMrp: normMrp,
+        baseSellingPrice: normBase,
+        festivalSellingPrice: normFestival,
+      },
     };
   }
 
@@ -156,15 +231,23 @@ export function validateThreeTierPriceHierarchy(
     return {
       valid: false,
       error: `${label}: Retail MRP (₹${normMrp}) must be greater than or equal to Base Selling Price (₹${normBase}).`,
-      normalized: { retailMrp: normMrp, baseSellingPrice: normBase, diwaliSellingPrice: normDiwali },
+      normalized: {
+        retailMrp: normMrp,
+        baseSellingPrice: normBase,
+        festivalSellingPrice: normFestival,
+      },
     };
   }
 
-  if (normBase < normDiwali) {
+  if (normBase < normFestival) {
     return {
       valid: false,
-      error: `${label}: Base Selling Price (₹${normBase}) must be greater than or equal to Diwali Selling Price (₹${normDiwali}).`,
-      normalized: { retailMrp: normMrp, baseSellingPrice: normBase, diwaliSellingPrice: normDiwali },
+      error: `${label}: Base Selling Price (₹${normBase}) must be greater than or equal to Festival Selling Price (₹${normFestival}).`,
+      normalized: {
+        retailMrp: normMrp,
+        baseSellingPrice: normBase,
+        festivalSellingPrice: normFestival,
+      },
     };
   }
 
@@ -173,116 +256,9 @@ export function validateThreeTierPriceHierarchy(
     normalized: {
       retailMrp: normMrp,
       baseSellingPrice: normBase,
-      diwaliSellingPrice: normDiwali,
+      festivalSellingPrice: normFestival,
     },
   };
-}
-
-export interface DiwaliCountdownParts {
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-  totalMs: number;
-}
-
-export interface DiwaliOfferStatus {
-  phase: DiwaliOfferPhase;
-  isActive: boolean;
-  isUpcoming: boolean;
-  isExpired: boolean;
-  startTimeMs: number;
-  endTimeMs: number;
-  currentTimeMs: number;
-  targetTimeMs: number;
-  countdown: DiwaliCountdownParts;
-  formattedNowIST: string;
-}
-
-/**
- * Returns the current server epoch timestamp in milliseconds
- */
-export function getServerTimestampMs(): number {
-  return Date.now();
-}
-
-/**
- * Format any Date into an explicit IST (Asia/Kolkata) human-readable timestamp
- */
-export function formatDateInIST(date: Date = new Date()): string {
-  try {
-    return (
-      new Intl.DateTimeFormat('en-IN', {
-        timeZone: DIWALI_OFFER_TIMEZONE,
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
-      }).format(date) + ' IST'
-    );
-  } catch {
-    return date.toISOString();
-  }
-}
-
-/**
- * Compute the authoritative Diwali Offer status & countdown for a given timestamp.
- * Uses fixed +05:30 epoch boundaries so browser-local or server-local timezone settings
- * never cause inconsistencies.
- */
-export function getDiwaliOfferStatus(now: Date = new Date()): DiwaliOfferStatus {
-  const currentTimeMs = now.getTime();
-
-  let phase: DiwaliOfferPhase;
-  let targetTimeMs: number;
-
-  if (currentTimeMs < DIWALI_OFFER_START_MS) {
-    phase = 'UPCOMING';
-    targetTimeMs = DIWALI_OFFER_START_MS;
-  } else if (currentTimeMs >= DIWALI_OFFER_START_MS && currentTimeMs < DIWALI_OFFER_END_MS) {
-    phase = 'ACTIVE';
-    targetTimeMs = DIWALI_OFFER_END_MS;
-  } else {
-    phase = 'EXPIRED';
-    targetTimeMs = DIWALI_OFFER_END_MS;
-  }
-
-  const diffMs = Math.max(0, targetTimeMs - currentTimeMs);
-  const totalSeconds = Math.floor(diffMs / 1000);
-  const days = Math.floor(totalSeconds / (3600 * 24));
-  const hours = Math.floor((totalSeconds % (3600 * 24)) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  return {
-    phase,
-    isActive: phase === 'ACTIVE',
-    isUpcoming: phase === 'UPCOMING',
-    isExpired: phase === 'EXPIRED',
-    startTimeMs: DIWALI_OFFER_START_MS,
-    endTimeMs: DIWALI_OFFER_END_MS,
-    currentTimeMs,
-    targetTimeMs,
-    countdown: {
-      days,
-      hours,
-      minutes,
-      seconds,
-      totalMs: diffMs,
-    },
-    formattedNowIST: formatDateInIST(now),
-  };
-}
-
-/**
- * Returns true ONLY during the valid Grand Diwali Extended Offer window
- * (12 Nov 2026 1:00 PM IST to 14 Nov 2026 1:00 PM IST)
- */
-export function isDiwaliOfferActive(now: Date = new Date()): boolean {
-  return getDiwaliOfferStatus(now).isActive;
 }
 
 /**
@@ -329,107 +305,99 @@ export interface SizePricingDetails {
   sizeName: string;
   /** Tier 1: Retail MRP (reference strikethrough price, NEVER charged at checkout) */
   retailMrp: number;
-  /** Tier 2: Base Selling Price (charged on normal non-promotional days) */
+  /** Tier 2: Base Selling Price (charged on normal days when Festival Pricing is OFF) */
   baseSellingPrice: number;
-  /** Tier 3: Diwali Selling Price (charged during active Diwali Sale) */
-  diwaliSellingPrice: number;
-  /** Alias for baseSellingPrice (preserved for backward compatibility) */
+  /** Tier 3: Festival Selling Price (charged ONLY when Festival Pricing is explicitly ON) */
+  festivalSellingPrice: number;
+  /** Alias for baseSellingPrice */
   originalPrice: number;
-  /** Alias for diwaliSellingPrice (preserved for backward compatibility) */
-  diwaliPrice: number;
-  /** Final Selling Price: diwaliSellingPrice if offer active, else baseSellingPrice */
+  /** Alias for festivalSellingPrice */
+  festivalPrice: number;
+  /** Active Final Selling Price: festivalSellingPrice if Festival Pricing is ACTIVE, else baseSellingPrice */
   effectivePrice: number;
-  /** Additional Diwali savings vs Base Selling Price (baseSellingPrice - diwaliSellingPrice) */
-  savings: number;
-  /** Explicit alias for additional Diwali savings (baseSellingPrice - diwaliSellingPrice) */
-  diwaliSavings: number;
+  /** Festival discount off Base Selling Price (baseSellingPrice - festivalSellingPrice) */
+  festivalSavings: number;
+  /** Active festival discount applied right now (festivalSavings if active, else 0) */
+  activeFestivalDiscount: number;
   /** Normal-day savings vs Retail MRP (retailMrp - baseSellingPrice) */
   normalDaySavings: number;
   /** Total savings vs Retail MRP at the current effectivePrice (retailMrp - effectivePrice) */
   mrpSavings: number;
-  /** Active promotional discount (diwaliSavings when offer is active, else 0) */
-  activeDiscount: number;
-  /** Percentage discount of Diwali Selling Price off Base Selling Price */
-  discountPercentage: number;
-  /** Percentage discount of Effective Price off Retail MRP */
+  /** Percentage discount of Festival Selling Price off Base Selling Price */
+  festivalDiscountPercentage: number;
+  /** Percentage discount of current Effective Price off Retail MRP (primary customer discount %) */
   mrpDiscountPercentage: number;
   /** Percentage discount of Base Selling Price off Retail MRP */
   normalDayDiscountPercentage: number;
-  isOfferActive: boolean;
-  phase: DiwaliOfferPhase;
-}
-
-function isPositiveNumber(val: unknown): val is number {
-  return typeof val === 'number' && Number.isFinite(val) && val > 0;
+  /** Convenience alias matching current active discount percentage vs Retail MRP */
+  discountPercentage: number;
+  /** True ONLY when admin has explicitly activated Festival Pricing */
+  isFestivalPricingActive: boolean;
 }
 
 /**
  * Resolve complete Three-Tier pricing details for a poster size (A3, A4, A5, A6).
- * Distinguishes:
- * A. Retail MRP (`retailMrp`): Reference retail price (never charged).
- * B. Base Selling Price (`baseSellingPrice` / `originalPrice`): Charged on normal days / after campaign expiry.
- * C. Diwali Selling Price (`diwaliSellingPrice` / `diwaliPrice`): Charged during the active Diwali campaign.
+ *
+ * IF isFestivalPricingActive === true:
+ *   effectivePrice = festivalSellingPrice
+ * ELSE:
+ *   effectivePrice = baseSellingPrice
+ *
+ * Retail MRP is always a reference price and NEVER charged.
  */
 export function getSizePricing(
   sizeName: string = 'A4',
-  now: Date = new Date(),
-  overridePhase?: DiwaliOfferPhase,
-  customPrices?: number | null | CustomThreeTierPriceInput
+  isFestivalPricingActive: boolean = false,
+  customPrices?: number | null | CustomThreeTierPriceInput,
+  sizeDefaults?: SizePricingDefaultsMap
 ): SizePricingDetails {
   const normalized = (sizeName || 'A4').trim().toUpperCase();
-  const defaultMrp = RETAIL_MRP_SIZE_PRICES[normalized] ?? RETAIL_MRP_SIZE_PRICES.A4;
-  const defaultBasePrice = BASE_SELLING_SIZE_PRICES[normalized] ?? BASE_SELLING_SIZE_PRICES.A4;
-  const defaultDiwaliPrice = DIWALI_SIZE_PRICES[normalized] ?? DIWALI_SIZE_PRICES.A4;
+  const defaultsMap = sizeDefaults ?? DEFAULT_SIZE_PRICING_MAP;
+  const fallbackTier =
+    defaultsMap[normalized as PosterSizeCode] ?? defaultsMap.A4 ?? DEFAULT_SIZE_PRICING_MAP.A4;
 
-  let baseSellingPrice = defaultBasePrice;
-  let diwaliSellingPrice = defaultDiwaliPrice;
-  let retailMrp = defaultMrp;
+  let baseSellingPrice = fallbackTier.baseSellingPrice;
+  let festivalSellingPrice = fallbackTier.festivalSellingPrice;
+  let retailMrp = fallbackTier.retailMrp;
 
   if (typeof customPrices === 'number' && Number.isFinite(customPrices) && customPrices > 0) {
     baseSellingPrice = roundCurrency(customPrices);
-    diwaliSellingPrice = roundCurrency(Math.min(baseSellingPrice, defaultDiwaliPrice));
-    retailMrp = roundCurrency(Math.max(defaultMrp, baseSellingPrice));
+    festivalSellingPrice = roundCurrency(Math.min(baseSellingPrice, fallbackTier.festivalSellingPrice));
+    retailMrp = roundCurrency(Math.max(fallbackTier.retailMrp, baseSellingPrice));
   } else if (customPrices && typeof customPrices === 'object') {
     if (isPositiveNumber(customPrices.baseSellingPrice)) {
       baseSellingPrice = roundCurrency(customPrices.baseSellingPrice);
     }
-    if (isPositiveNumber(customPrices.diwaliSellingPrice)) {
-      diwaliSellingPrice = roundCurrency(customPrices.diwaliSellingPrice);
+    if (isPositiveNumber(customPrices.festivalSellingPrice)) {
+      festivalSellingPrice = roundCurrency(customPrices.festivalSellingPrice);
     } else {
-      diwaliSellingPrice = roundCurrency(Math.min(baseSellingPrice, defaultDiwaliPrice));
+      festivalSellingPrice = roundCurrency(Math.min(baseSellingPrice, fallbackTier.festivalSellingPrice));
     }
     if (isPositiveNumber(customPrices.retailMrp)) {
       retailMrp = roundCurrency(customPrices.retailMrp);
     } else {
-      retailMrp = roundCurrency(Math.max(defaultMrp, baseSellingPrice));
+      retailMrp = roundCurrency(Math.max(fallbackTier.retailMrp, baseSellingPrice));
     }
   }
 
   // Enforce hierarchy safety in case legacy data has inconsistent values
-  if (diwaliSellingPrice > baseSellingPrice) {
-    diwaliSellingPrice = baseSellingPrice;
+  if (festivalSellingPrice > baseSellingPrice) {
+    festivalSellingPrice = baseSellingPrice;
   }
   if (retailMrp < baseSellingPrice) {
     retailMrp = baseSellingPrice;
   }
 
-  const status = getDiwaliOfferStatus(now);
-  const phase = overridePhase ?? status.phase;
-  const isOfferActive = phase === 'ACTIVE';
+  const active = Boolean(isFestivalPricingActive);
+  const effectivePrice = active ? festivalSellingPrice : baseSellingPrice;
 
-  // Automatic Price Selection Logic:
-  // If Diwali Sale is active -> Diwali Selling Price
-  // Otherwise -> Base Selling Price
-  // Retail MRP is NEVER used as the checkout/charging price.
-  const effectivePrice = isOfferActive ? diwaliSellingPrice : baseSellingPrice;
-
-  const diwaliSavings = roundCurrency(Math.max(0, baseSellingPrice - diwaliSellingPrice));
+  const festivalSavings = roundCurrency(Math.max(0, baseSellingPrice - festivalSellingPrice));
   const normalDaySavings = roundCurrency(Math.max(0, retailMrp - baseSellingPrice));
   const mrpSavings = roundCurrency(Math.max(0, retailMrp - effectivePrice));
-  const activeDiscount = isOfferActive ? diwaliSavings : 0;
+  const activeFestivalDiscount = active ? festivalSavings : 0;
 
-  const discountPercentage =
-    baseSellingPrice > 0 ? Math.round((diwaliSavings / baseSellingPrice) * 100) : 0;
+  const festivalDiscountPercentage =
+    baseSellingPrice > 0 ? Math.round((festivalSavings / baseSellingPrice) * 100) : 0;
   const mrpDiscountPercentage =
     retailMrp > 0 ? Math.round((mrpSavings / retailMrp) * 100) : 0;
   const normalDayDiscountPercentage =
@@ -439,114 +407,27 @@ export function getSizePricing(
     sizeName: normalized,
     retailMrp,
     baseSellingPrice,
-    diwaliSellingPrice,
+    festivalSellingPrice,
     originalPrice: baseSellingPrice,
-    diwaliPrice: diwaliSellingPrice,
+    festivalPrice: festivalSellingPrice,
     effectivePrice,
-    savings: diwaliSavings,
-    diwaliSavings,
+    festivalSavings,
+    activeFestivalDiscount,
     normalDaySavings,
     mrpSavings,
-    activeDiscount,
-    discountPercentage,
+    festivalDiscountPercentage,
     mrpDiscountPercentage,
     normalDayDiscountPercentage,
-    isOfferActive,
-    phase,
+    discountPercentage: mrpDiscountPercentage,
+    isFestivalPricingActive: active,
   };
 }
-
-/**
- * Full catalogue of the 4 standard poster sizes with dimensions and Three-Tier pricing
- */
-export const DIWALI_POSTER_SIZE_CARDS = [
-  {
-    sizeName: 'A3',
-    dimensions: '29.7 × 42 cm',
-    tagline: 'Statement Wall Print',
-    badge: 'DIWALI SPECIAL OFFER',
-    retailMrp: RETAIL_MRP_SIZE_PRICES.A3,
-    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A3,
-    originalPrice: BASE_SELLING_SIZE_PRICES.A3,
-    diwaliSellingPrice: DIWALI_SIZE_PRICES.A3,
-    diwaliPrice: DIWALI_SIZE_PRICES.A3,
-    savings: BASE_SELLING_SIZE_PRICES.A3 - DIWALI_SIZE_PRICES.A3,
-    mrpSavings: RETAIL_MRP_SIZE_PRICES.A3 - DIWALI_SIZE_PRICES.A3,
-    normalDaySavings: RETAIL_MRP_SIZE_PRICES.A3 - BASE_SELLING_SIZE_PRICES.A3,
-    discountPercentage: Math.round(
-      ((BASE_SELLING_SIZE_PRICES.A3 - DIWALI_SIZE_PRICES.A3) / BASE_SELLING_SIZE_PRICES.A3) * 100
-    ),
-    mrpDiscountPercentage: Math.round(
-      ((RETAIL_MRP_SIZE_PRICES.A3 - DIWALI_SIZE_PRICES.A3) / RETAIL_MRP_SIZE_PRICES.A3) * 100
-    ),
-  },
-  {
-    sizeName: 'A4',
-    dimensions: '21 × 29.7 cm',
-    tagline: 'Most Popular Standard Size',
-    badge: 'DIWALI SPECIAL OFFER',
-    retailMrp: RETAIL_MRP_SIZE_PRICES.A4,
-    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A4,
-    originalPrice: BASE_SELLING_SIZE_PRICES.A4,
-    diwaliSellingPrice: DIWALI_SIZE_PRICES.A4,
-    diwaliPrice: DIWALI_SIZE_PRICES.A4,
-    savings: BASE_SELLING_SIZE_PRICES.A4 - DIWALI_SIZE_PRICES.A4,
-    mrpSavings: RETAIL_MRP_SIZE_PRICES.A4 - DIWALI_SIZE_PRICES.A4,
-    normalDaySavings: RETAIL_MRP_SIZE_PRICES.A4 - BASE_SELLING_SIZE_PRICES.A4,
-    discountPercentage: Math.round(
-      ((BASE_SELLING_SIZE_PRICES.A4 - DIWALI_SIZE_PRICES.A4) / BASE_SELLING_SIZE_PRICES.A4) * 100
-    ),
-    mrpDiscountPercentage: Math.round(
-      ((RETAIL_MRP_SIZE_PRICES.A4 - DIWALI_SIZE_PRICES.A4) / RETAIL_MRP_SIZE_PRICES.A4) * 100
-    ),
-  },
-  {
-    sizeName: 'A5',
-    dimensions: '14.8 × 21 cm',
-    tagline: 'Desk & Gallery Setup',
-    badge: 'DIWALI SPECIAL OFFER',
-    retailMrp: RETAIL_MRP_SIZE_PRICES.A5,
-    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A5,
-    originalPrice: BASE_SELLING_SIZE_PRICES.A5,
-    diwaliSellingPrice: DIWALI_SIZE_PRICES.A5,
-    diwaliPrice: DIWALI_SIZE_PRICES.A5,
-    savings: BASE_SELLING_SIZE_PRICES.A5 - DIWALI_SIZE_PRICES.A5,
-    mrpSavings: RETAIL_MRP_SIZE_PRICES.A5 - DIWALI_SIZE_PRICES.A5,
-    normalDaySavings: RETAIL_MRP_SIZE_PRICES.A5 - BASE_SELLING_SIZE_PRICES.A5,
-    discountPercentage: Math.round(
-      ((BASE_SELLING_SIZE_PRICES.A5 - DIWALI_SIZE_PRICES.A5) / BASE_SELLING_SIZE_PRICES.A5) * 100
-    ),
-    mrpDiscountPercentage: Math.round(
-      ((RETAIL_MRP_SIZE_PRICES.A5 - DIWALI_SIZE_PRICES.A5) / RETAIL_MRP_SIZE_PRICES.A5) * 100
-    ),
-  },
-  {
-    sizeName: 'A6',
-    dimensions: '10.5 × 14.8 cm',
-    tagline: 'Collectible Mini Print',
-    badge: 'DIWALI SPECIAL OFFER',
-    retailMrp: RETAIL_MRP_SIZE_PRICES.A6,
-    baseSellingPrice: BASE_SELLING_SIZE_PRICES.A6,
-    originalPrice: BASE_SELLING_SIZE_PRICES.A6,
-    diwaliSellingPrice: DIWALI_SIZE_PRICES.A6,
-    diwaliPrice: DIWALI_SIZE_PRICES.A6,
-    savings: BASE_SELLING_SIZE_PRICES.A6 - DIWALI_SIZE_PRICES.A6,
-    mrpSavings: RETAIL_MRP_SIZE_PRICES.A6 - DIWALI_SIZE_PRICES.A6,
-    normalDaySavings: RETAIL_MRP_SIZE_PRICES.A6 - BASE_SELLING_SIZE_PRICES.A6,
-    discountPercentage: Math.round(
-      ((BASE_SELLING_SIZE_PRICES.A6 - DIWALI_SIZE_PRICES.A6) / BASE_SELLING_SIZE_PRICES.A6) * 100
-    ),
-    mrpDiscountPercentage: Math.round(
-      ((RETAIL_MRP_SIZE_PRICES.A6 - DIWALI_SIZE_PRICES.A6) / RETAIL_MRP_SIZE_PRICES.A6) * 100
-    ),
-  },
-] as const;
 
 export interface VariantLike {
   price?: number | null;
   retailMrp?: number | null;
   baseSellingPrice?: number | null;
-  diwaliSellingPrice?: number | null;
+  festivalSellingPrice?: number | null;
   additionalPrice?: number | null;
   size?: {
     name?: string;
@@ -555,19 +436,19 @@ export interface VariantLike {
 }
 
 /**
- * Resolves full Three-Tier pricing details (retailMrp, baseSellingPrice, diwaliSellingPrice, effectivePrice, savings)
- * for a product variant. Respects administrator-customized prices stored on the variant or product.
- * Strictly excludes any frame surcharges as posters are sold without frames.
+ * Resolves full Three-Tier pricing details for a product variant.
+ * Respects administrator-configured product & variant prices in PostgreSQL.
  */
 export function getVariantPricing(
   variant: VariantLike | null | undefined,
   fallbackProductPrice: number = BASE_SELLING_SIZE_PRICES.A4,
-  now: Date = new Date(),
-  overridePhase?: DiwaliOfferPhase,
+  isFestivalPricingActive: boolean = false,
   fallbackProductMrp?: number | null,
-  fallbackProductDiwaliPrice?: number | null
+  fallbackProductFestivalPrice?: number | null,
+  sizeDefaults?: SizePricingDefaultsMap
 ): SizePricingDetails {
   const sizeName = variant?.size?.name?.trim().toUpperCase();
+  const defaultsMap = sizeDefaults ?? DEFAULT_SIZE_PRICING_MAP;
 
   if (sizeName && sizeName in BASE_SELLING_SIZE_PRICES) {
     const customBase = isPositiveNumber(variant?.baseSellingPrice)
@@ -584,23 +465,28 @@ export function getVariantPricing(
       ? fallbackProductMrp
       : undefined;
 
-    const customDiwali = isPositiveNumber(variant?.diwaliSellingPrice)
-      ? variant!.diwaliSellingPrice
-      : sizeName === 'A4' && isPositiveNumber(fallbackProductDiwaliPrice)
-      ? fallbackProductDiwaliPrice
+    const customFestival = isPositiveNumber(variant?.festivalSellingPrice)
+      ? variant!.festivalSellingPrice
+      : sizeName === 'A4' && isPositiveNumber(fallbackProductFestivalPrice)
+      ? fallbackProductFestivalPrice
       : undefined;
 
-    return getSizePricing(sizeName, now, overridePhase, {
-      retailMrp: customMrp,
-      baseSellingPrice: customBase,
-      diwaliSellingPrice: customDiwali,
-    });
+    return getSizePricing(
+      sizeName,
+      isFestivalPricingActive,
+      {
+        retailMrp: customMrp,
+        baseSellingPrice: customBase,
+        festivalSellingPrice: customFestival,
+      },
+      defaultsMap
+    );
   }
 
-  // Fallback for any custom or legacy non-standard size (strictly without frame charges)
+  // Fallback for any custom or legacy non-standard size
   let fallbackBase = isPositiveNumber(fallbackProductPrice)
     ? fallbackProductPrice
-    : BASE_SELLING_SIZE_PRICES.A4;
+    : defaultsMap.A4.baseSellingPrice;
   if (isPositiveNumber(variant?.baseSellingPrice)) {
     fallbackBase = variant!.baseSellingPrice!;
   } else if (isPositiveNumber(variant?.price)) {
@@ -616,41 +502,44 @@ export function getVariantPricing(
     ? Math.max(fallbackBase, variant!.retailMrp!)
     : isPositiveNumber(fallbackProductMrp)
     ? Math.max(fallbackBase, fallbackProductMrp!)
-    : Math.max(fallbackBase, RETAIL_MRP_SIZE_PRICES.A4);
+    : Math.max(fallbackBase, defaultsMap.A4.retailMrp);
 
-  const fallbackDiwali = isPositiveNumber(variant?.diwaliSellingPrice)
-    ? Math.min(fallbackBase, variant!.diwaliSellingPrice!)
-    : isPositiveNumber(fallbackProductDiwaliPrice)
-    ? Math.min(fallbackBase, fallbackProductDiwaliPrice!)
+  const fallbackFestival = isPositiveNumber(variant?.festivalSellingPrice)
+    ? Math.min(fallbackBase, variant!.festivalSellingPrice!)
+    : isPositiveNumber(fallbackProductFestivalPrice)
+    ? Math.min(fallbackBase, fallbackProductFestivalPrice!)
     : fallbackBase;
 
-  return getSizePricing(sizeName || 'A4', now, overridePhase, {
-    retailMrp: fallbackMrp,
-    baseSellingPrice: fallbackBase,
-    diwaliSellingPrice: fallbackDiwali,
-  });
+  return getSizePricing(
+    sizeName || 'A4',
+    isFestivalPricingActive,
+    {
+      retailMrp: fallbackMrp,
+      baseSellingPrice: fallbackBase,
+      festivalSellingPrice: fallbackFestival,
+    },
+    defaultsMap
+  );
 }
 
 /**
  * Resolves the authoritative effective unit price for a product variant.
- * Returns the Diwali Selling Price when the offer is ACTIVE, and the
- * Base Selling Price when UPCOMING or EXPIRED. Never returns Retail MRP.
  */
 export function getVariantUnitPrice(
   variant: VariantLike | null | undefined,
   fallbackProductPrice: number = BASE_SELLING_SIZE_PRICES.A4,
-  now: Date = new Date(),
-  overridePhase?: DiwaliOfferPhase,
+  isFestivalPricingActive: boolean = false,
   fallbackProductMrp?: number | null,
-  fallbackProductDiwaliPrice?: number | null
+  fallbackProductFestivalPrice?: number | null,
+  sizeDefaults?: SizePricingDefaultsMap
 ): number {
   return getVariantPricing(
     variant,
     fallbackProductPrice,
-    now,
-    overridePhase,
+    isFestivalPricingActive,
     fallbackProductMrp,
-    fallbackProductDiwaliPrice
+    fallbackProductFestivalPrice,
+    sizeDefaults
   ).effectivePrice;
 }
 
@@ -661,15 +550,16 @@ export function getVariantOriginalPrice(
   variant: VariantLike | null | undefined,
   fallbackProductPrice: number = BASE_SELLING_SIZE_PRICES.A4,
   fallbackProductMrp?: number | null,
-  fallbackProductDiwaliPrice?: number | null
+  fallbackProductFestivalPrice?: number | null,
+  sizeDefaults?: SizePricingDefaultsMap
 ): number {
   return getVariantPricing(
     variant,
     fallbackProductPrice,
-    new Date(),
-    undefined,
+    false,
     fallbackProductMrp,
-    fallbackProductDiwaliPrice
+    fallbackProductFestivalPrice,
+    sizeDefaults
   ).baseSellingPrice;
 }
 
@@ -680,14 +570,37 @@ export function getVariantRetailMrp(
   variant: VariantLike | null | undefined,
   fallbackProductPrice: number = BASE_SELLING_SIZE_PRICES.A4,
   fallbackProductMrp?: number | null,
-  fallbackProductDiwaliPrice?: number | null
+  fallbackProductFestivalPrice?: number | null,
+  sizeDefaults?: SizePricingDefaultsMap
 ): number {
   return getVariantPricing(
     variant,
     fallbackProductPrice,
-    new Date(),
-    undefined,
+    false,
     fallbackProductMrp,
-    fallbackProductDiwaliPrice
+    fallbackProductFestivalPrice,
+    sizeDefaults
   ).retailMrp;
+}
+
+/**
+ * Format any Date into an explicit IST (Asia/Kolkata) human-readable timestamp
+ */
+export function formatDateInIST(date: Date = new Date()): string {
+  try {
+    return (
+      new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      }).format(date) + ' IST'
+    );
+  } catch {
+    return date.toISOString();
+  }
 }

@@ -2,21 +2,22 @@ import prisma from './prisma';
 import {
   getVariantPricing,
   getSizePricing,
-  getDiwaliOfferStatus,
   MINIMUM_ORDER_VALUE,
-  DiwaliOfferStatus,
+  StorePricingState,
 } from './pricing';
+import { getStorePricingConfig } from './pricing-server';
+import { resolveMerchandiseSizePricing } from './merchandise';
 
 export interface DiscountBreakdown {
   /** Sum of Retail MRP across all cart items (reference only, never charged) */
   retailMrpSubtotal: number;
-  /** Sum of Base Selling Prices across all cart items (normal non-promotional subtotal) */
+  /** Sum of Base Selling Prices across all cart items (normal non-festival subtotal) */
   originalSubtotal: number;
-  /** Additional Diwali savings off Base Selling Price (originalSubtotal - subtotal) */
-  diwaliDiscount: number;
+  /** Additional festival savings off Base Selling Price (originalSubtotal - subtotal) */
+  festivalDiscount: number;
   /** Total savings off Retail MRP (retailMrpSubtotal - total) */
   mrpSavings: number;
-  /** Effective selling subtotal (Diwali Selling Price during active campaign, else Base Selling Price) */
+  /** Effective selling subtotal (Festival Selling Price when active, else Base Selling Price) */
   subtotal: number;
   quantityDiscount: number;
   couponDiscount: number;
@@ -27,7 +28,8 @@ export interface DiscountBreakdown {
   minimumOrderValue: number;
   isMinimumOrderMet: boolean;
   shortfallAmount: number;
-  offerStatus: DiwaliOfferStatus;
+  isFestivalPricingActive: boolean;
+  festivalLabel: string;
   appliedCoupon: {
     code: string;
     discountType: string;
@@ -37,24 +39,19 @@ export interface DiscountBreakdown {
 }
 
 /**
- * Authoritative Server-Side Cart & Three-Tier Promotional Pricing Calculation Engine.
- * Dynamically validates the Diwali Offer timestamp in IST (Asia/Kolkata) and
- * ensures promotional discounts are never double-applied or accepted after expiration.
+ * Authoritative Server-Side Cart & Three-Tier Dynamic Pricing Calculation Engine.
+ * Reads StorePricingConfig directly from PostgreSQL (isFestivalPricingActive & sizePricingDefaults)
+ * and resolves every cart item's price from database records — never trusting frontend-submitted prices.
  * Retail MRP is strictly a reference value and is NEVER charged at checkout.
  */
 export async function calculateCartTotal(
   cartId: string,
-  nowOrCoupon?: Date | string,
-  maybeNow?: Date
+  explicitCouponCode?: string,
+  pricingConfigOverride?: StorePricingState
 ): Promise<DiscountBreakdown> {
-  const now =
-    nowOrCoupon instanceof Date
-      ? nowOrCoupon
-      : maybeNow instanceof Date
-      ? maybeNow
-      : new Date();
-  const explicitCouponCode = typeof nowOrCoupon === 'string' ? nowOrCoupon : undefined;
-  const offerStatus = getDiwaliOfferStatus(now);
+  const now = new Date();
+  const pricingConfig = pricingConfigOverride ?? (await getStorePricingConfig());
+  const { isFestivalPricingActive, festivalLabel, sizePricingDefaults } = pricingConfig;
 
   const cart = await prisma.cart.findUnique({
     where: { id: cartId },
@@ -68,6 +65,15 @@ export async function calculateCartTotal(
             },
           },
           customPoster: true,
+          customMerchandise: {
+            include: {
+              merchandise: {
+                include: {
+                  sizes: true,
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -77,7 +83,7 @@ export async function calculateCartTotal(
     return {
       retailMrpSubtotal: 0,
       originalSubtotal: 0,
-      diwaliDiscount: 0,
+      festivalDiscount: 0,
       mrpSavings: 0,
       subtotal: 0,
       quantityDiscount: 0,
@@ -89,7 +95,8 @@ export async function calculateCartTotal(
       minimumOrderValue: MINIMUM_ORDER_VALUE,
       isMinimumOrderMet: false,
       shortfallAmount: MINIMUM_ORDER_VALUE,
-      offerStatus,
+      isFestivalPricingActive,
+      festivalLabel,
       appliedCoupon: null,
     };
   }
@@ -97,27 +104,46 @@ export async function calculateCartTotal(
   let retailMrpSubtotal = 0;
   let originalSubtotal = 0;
   let subtotal = 0;
-  let diwaliDiscount = 0;
+  let festivalDiscount = 0;
 
   for (const item of cart.items) {
     let itemRetailMrp = 0;
     let itemBaseSellingPrice = 0;
     let itemEffectivePrice = 0;
 
-    if (item.customPosterId && item.customPoster) {
-      // Dynamically revalidate custom poster price against current IST offer window
-      const sizePricing = getSizePricing(item.customPoster.sizeName || 'A4', now);
+    if (item.customMerchandiseId && item.customMerchandise) {
+      const cm = item.customMerchandise;
+      const liveSizeRow = cm.merchandise?.sizes?.find((s) => s.sizeCode === cm.sizeCode);
+      const merchPricing = resolveMerchandiseSizePricing(
+        liveSizeRow ?? {
+          sizeCode: cm.sizeCode,
+          retailMrp: cm.retailMrp,
+          baseSellingPrice: cm.baseSellingPrice,
+          festivalSellingPrice: cm.festivalSellingPrice,
+        },
+        isFestivalPricingActive
+      );
+      itemRetailMrp = merchPricing.retailMrp;
+      itemBaseSellingPrice = merchPricing.baseSellingPrice;
+      itemEffectivePrice = merchPricing.effectivePrice;
+    } else if (item.customPosterId && item.customPoster) {
+      const sizePricing = getSizePricing(
+        item.customPoster.sizeName || 'A4',
+        isFestivalPricingActive,
+        undefined,
+        sizePricingDefaults
+      );
       itemRetailMrp = sizePricing.retailMrp;
       itemBaseSellingPrice = sizePricing.baseSellingPrice;
       itemEffectivePrice = sizePricing.effectivePrice;
-    } else {
+    } else if (item.product) {
       const variantPricing = getVariantPricing(
         item.variant,
         item.product.price,
-        now,
-        undefined,
+        isFestivalPricingActive,
         item.product.MRP,
-        item.product.diwaliPrice
+        item.product.festivalPrice,
+        sizePricingDefaults
       );
       itemRetailMrp = variantPricing.retailMrp;
       itemBaseSellingPrice = variantPricing.baseSellingPrice;
@@ -127,10 +153,9 @@ export async function calculateCartTotal(
     retailMrpSubtotal += itemRetailMrp * item.quantity;
     originalSubtotal += itemBaseSellingPrice * item.quantity;
     subtotal += itemEffectivePrice * item.quantity;
-    diwaliDiscount += Math.max(0, itemBaseSellingPrice - itemEffectivePrice) * item.quantity;
+    festivalDiscount += Math.max(0, itemBaseSellingPrice - itemEffectivePrice) * item.quantity;
   }
 
-  // Do not apply automatic multi-buy percentage discount on top of Diwali promotional prices
   const quantityDiscount = 0;
   const subtotalAfterQty = subtotal;
 
@@ -178,12 +203,11 @@ export async function calculateCartTotal(
     }
   }
 
-  // Additional order-level discount applied on top of effective subtotal
   const totalDiscount = Math.round((quantityDiscount + couponDiscount) * 100) / 100;
   const discountedSubtotal = Math.max(0, subtotal - totalDiscount);
 
-  // Total customer savings vs Base Selling Price = Diwali promotional savings + any coupon discount
-  const totalSavings = Math.round((diwaliDiscount + totalDiscount) * 100) / 100;
+  // Total customer savings vs Base Selling Price = Festival discount + any coupon discount
+  const totalSavings = Math.round((festivalDiscount + totalDiscount) * 100) / 100;
 
   // Total customer savings vs Retail MRP
   const mrpSavings = Math.max(0, Math.round((retailMrpSubtotal - discountedSubtotal) * 100) / 100);
@@ -201,7 +225,7 @@ export async function calculateCartTotal(
   return {
     retailMrpSubtotal: Math.round(retailMrpSubtotal * 100) / 100,
     originalSubtotal: Math.round(originalSubtotal * 100) / 100,
-    diwaliDiscount: Math.round(diwaliDiscount * 100) / 100,
+    festivalDiscount: Math.round(festivalDiscount * 100) / 100,
     mrpSavings,
     subtotal: Math.round(subtotal * 100) / 100,
     quantityDiscount,
@@ -213,7 +237,8 @@ export async function calculateCartTotal(
     minimumOrderValue: MINIMUM_ORDER_VALUE,
     isMinimumOrderMet,
     shortfallAmount,
-    offerStatus,
+    isFestivalPricingActive,
+    festivalLabel,
     appliedCoupon,
     couponError,
   };

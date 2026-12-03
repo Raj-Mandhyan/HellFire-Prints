@@ -12,7 +12,7 @@ interface ProductData {
   slug: string;
   price: number;
   MRP?: number;
-  diwaliPrice?: number | null;
+  festivalPrice?: number | null;
   SKU: string;
   active: boolean;
   createdAt: Date;
@@ -30,9 +30,14 @@ interface ProductData {
 interface ProductListTableProps {
   products: ProductData[];
   categories: { id: string; name: string }[];
+  isFestivalPricingActive?: boolean;
 }
 
-export default function ProductListTable({ products: initialProducts, categories }: ProductListTableProps) {
+export default function ProductListTable({
+  products: initialProducts,
+  categories,
+  isFestivalPricingActive = false,
+}: ProductListTableProps) {
   const [products, setProducts] = useState(initialProducts);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -225,11 +230,11 @@ export default function ProductListTable({ products: initialProducts, categories
 
                       {/* Price */}
                       <td className="py-4 px-6 text-right font-mono">
-                        <div className="font-black text-white text-xs">
-                          ₹{p.price.toFixed(0)}
+                        <div className={`font-black text-xs ${isFestivalPricingActive ? 'text-emerald-400' : 'text-white'}`}>
+                          ₹{(isFestivalPricingActive ? (p.festivalPrice ?? p.price) : p.price).toFixed(0)}
                         </div>
                         <div className="text-[9px] text-neutral-500 font-bold">
-                          MRP ₹{(p.MRP ?? 59).toFixed(0)} • Diwali ₹{(p.diwaliPrice ?? 16).toFixed(0)}
+                          MRP ₹{(p.MRP ?? 59).toFixed(0)} • Base ₹{p.price.toFixed(0)} • Festival ₹{(p.festivalPrice ?? 20).toFixed(0)}
                         </div>
                       </td>
 

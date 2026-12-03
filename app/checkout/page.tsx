@@ -8,6 +8,8 @@ import { ShoppingBag, ArrowLeft } from 'lucide-react';
 import CheckoutPageClient from '@/components/CheckoutPageClient';
 import { calculateCartTotal } from '@/lib/discounts';
 import { getSizePricing, getVariantPricing } from '@/lib/pricing';
+import { getStorePricingConfig } from '@/lib/pricing-server';
+import { GARMENT_TYPE_LABELS, GarmentType, resolveMerchandiseSizePricing } from '@/lib/merchandise';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,15 @@ export default async function CheckoutPage() {
             },
           },
           customPoster: true,
+          customMerchandise: {
+            include: {
+              merchandise: {
+                include: {
+                  sizes: true,
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -72,42 +83,80 @@ export default async function CheckoutPage() {
     );
   }
 
-  // Pre-calculate server-side prices snapshot & calculate discounts breakdown
-  const now = new Date();
-  const breakdown = await calculateCartTotal(cart.id, now);
+  // Pre-calculate server-side prices snapshot & calculate discounts breakdown using authoritative StorePricingConfig
+  const pricingConfig = await getStorePricingConfig();
+  const { isFestivalPricingActive, festivalLabel, sizePricingDefaults } = pricingConfig;
+  const breakdown = await calculateCartTotal(cart.id, undefined, pricingConfig);
 
   const itemsSnapshot = cart.items.map((item) => {
     let retailMrpUnitPrice = 0;
     let originalUnitPrice = 0;
-    let diwaliUnitPrice = 0;
+    let festivalUnitPrice = 0;
     let unitPrice = 0;
-    let productName = item.product.title;
-    let productImage = item.product.images?.[0]?.url || '';
+    let productName = item.product?.title || 'Product';
+    let productImage = item.product?.images?.[0]?.url || '';
     let sizeName = item.variant?.size?.name || 'A4';
     let paperType = item.variant?.paperType || '';
+    let isMerchandise = false;
+    let frontDesignUploaded = false;
+    let backDesignUploaded = false;
 
-    if (item.customPosterId && item.customPoster) {
+    if (item.customMerchandiseId && item.customMerchandise) {
+      isMerchandise = true;
+      const cm = item.customMerchandise;
+      const liveSizeRow = cm.merchandise?.sizes?.find((s) => s.sizeCode === cm.sizeCode);
+      const merchPricing = resolveMerchandiseSizePricing(
+        liveSizeRow ?? {
+          sizeCode: cm.sizeCode,
+          retailMrp: cm.retailMrp,
+          baseSellingPrice: cm.baseSellingPrice,
+          festivalSellingPrice: cm.festivalSellingPrice,
+        },
+        isFestivalPricingActive
+      );
+      retailMrpUnitPrice = merchPricing.retailMrp;
+      originalUnitPrice = merchPricing.baseSellingPrice;
+      festivalUnitPrice = merchPricing.festivalSellingPrice;
+      unitPrice = merchPricing.effectivePrice;
+      const typeLabel =
+        GARMENT_TYPE_LABELS[cm.productType as GarmentType] || cm.merchandise?.name || 'Custom Apparel';
+      productName = cm.merchandise?.name || `Custom Black ${typeLabel}`;
+      productImage =
+        cm.frontPreviewUrl ||
+        cm.backPreviewUrl ||
+        cm.merchandise?.frontMockupUrl ||
+        '/mockups/black-tshirt-front.jpg';
+      sizeName = cm.sizeCode;
+      paperType = cm.color;
+      frontDesignUploaded = Boolean(cm.frontDesignUrl);
+      backDesignUploaded = Boolean(cm.backDesignUrl);
+    } else if (item.customPosterId && item.customPoster) {
       sizeName = item.customPoster.sizeName;
       paperType = item.customPoster.paperType;
-      const customPricing = getSizePricing(sizeName, now);
+      const customPricing = getSizePricing(
+        sizeName,
+        isFestivalPricingActive,
+        undefined,
+        sizePricingDefaults
+      );
       retailMrpUnitPrice = customPricing.retailMrp;
       originalUnitPrice = customPricing.originalPrice;
-      diwaliUnitPrice = customPricing.diwaliPrice;
+      festivalUnitPrice = customPricing.festivalSellingPrice;
       unitPrice = customPricing.effectivePrice;
       productName = `Custom Poster Print`;
       productImage = item.customPoster.imageUrl;
-    } else {
+    } else if (item.product) {
       const variantPricing = getVariantPricing(
         item.variant,
         item.product.price,
-        now,
-        undefined,
+        isFestivalPricingActive,
         item.product.MRP,
-        item.product.diwaliPrice
+        item.product.festivalPrice,
+        sizePricingDefaults
       );
       retailMrpUnitPrice = variantPricing.retailMrp;
       originalUnitPrice = variantPricing.originalPrice;
-      diwaliUnitPrice = variantPricing.diwaliPrice;
+      festivalUnitPrice = variantPricing.festivalSellingPrice;
       unitPrice = variantPricing.effectivePrice;
     }
 
@@ -124,11 +173,14 @@ export default async function CheckoutPage() {
       quantity: item.quantity,
       retailMrpUnitPrice,
       originalUnitPrice,
-      diwaliUnitPrice,
+      festivalUnitPrice,
       unitPrice,
       retailMrpLineTotal,
       originalLineTotal,
       lineTotal,
+      isMerchandise,
+      frontDesignUploaded,
+      backDesignUploaded,
     };
   });
 
@@ -136,12 +188,13 @@ export default async function CheckoutPage() {
     items: itemsSnapshot,
     retailMrpSubtotal: breakdown.retailMrpSubtotal,
     originalSubtotal: breakdown.originalSubtotal,
-    diwaliDiscount: breakdown.diwaliDiscount,
+    festivalDiscount: breakdown.festivalDiscount,
     mrpSavings: breakdown.mrpSavings,
     subtotal: breakdown.subtotal,
     discount: breakdown.totalDiscount,
     totalSavings: breakdown.totalSavings,
-    offerPhase: breakdown.offerStatus.phase,
+    isFestivalPricingActive,
+    festivalLabel,
     shippingFee: breakdown.shippingFee,
     tax: 0,
     total: breakdown.total,

@@ -20,6 +20,18 @@ export async function POST(req: NextRequest) {
 
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
+    const requestedFolder = (formData.get('folder') as string | null)?.trim();
+
+    const ALLOWED_FOLDERS = new Set([
+      'custom-posters',
+      'merchandise-designs',
+      'merchandise-previews',
+      'merchandise-mockups',
+    ]);
+    const targetFolder =
+      requestedFolder && ALLOWED_FOLDERS.has(requestedFolder)
+        ? `hellfire-prints/${requestedFolder}`
+        : 'hellfire-prints/custom-posters';
 
     if (!file) {
       return NextResponse.json({ error: 'No file uploaded.' }, { status: 400 });
@@ -46,7 +58,7 @@ export async function POST(req: NextRequest) {
     const uploadResult = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
       cloudinaryInstance.uploader.upload_stream(
         {
-          folder: 'hellfire-prints/custom-posters',
+          folder: targetFolder,
           resource_type: 'image',
         },
         (error, result) => {

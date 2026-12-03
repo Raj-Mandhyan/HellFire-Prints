@@ -49,6 +49,11 @@ enum Orientation {
   SQUARE
 }
 
+enum MerchandiseType {
+  HALF_SLEEVE_TSHIRT
+  HOODIE
+}
+
 model User {
   id            String         @id @default(cuid())
   name          String?
@@ -117,30 +122,30 @@ model Category {
 }
 
 model Product {
-  id          String         @id @default(cuid())
-  title       String
-  slug        String         @unique
-  description String         @db.Text
-  price       Float          // Base selling price (A4 default)
-  MRP         Float          // Original retail MRP (A4 default)
-  diwaliPrice Float?         // Diwali selling price (A4 default)
-  discount    Float          @default(0) // Discount percentage
-  SKU         String         @unique
-  featured    Boolean        @default(false)
-  trending    Boolean        @default(false)
-  active      Boolean        @default(true)
-  categoryId  String
-  category    Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  images      ProductImage[]
-  variants    ProductVariant[]
-  reviews     Review[]
-  ratings     ProductRating[]
-  likes       ProductLike[]
-  cartItems   CartItem[]
-  orderItems  OrderItem[]
-  inventory   Inventory?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id            String         @id @default(cuid())
+  title         String
+  slug          String         @unique
+  description   String         @db.Text
+  price         Float          // Base selling price (A4 default)
+  MRP           Float          // Original retail MRP (A4 default)
+  festivalPrice Float?         // Festival selling price (A4 default)
+  discount      Float          @default(0) // Discount percentage
+  SKU           String         @unique
+  featured      Boolean        @default(false)
+  trending      Boolean        @default(false)
+  active        Boolean        @default(true)
+  categoryId    String
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images        ProductImage[]
+  variants      ProductVariant[]
+  reviews       Review[]
+  ratings       ProductRating[]
+  likes         ProductLike[]
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+  inventory     Inventory?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 }
 
 model ProductImage {
@@ -163,12 +168,12 @@ model ProductVariant {
   size            ProductSize  @relation(fields: [sizeId], references: [id], onDelete: Restrict)
   frameId         String?
   frame           ProductFrame? @relation(fields: [frameId], references: [id], onDelete: SetNull)
-  paperType          String?       // Optional/Legacy: "Matte", "Glossy"
-  price              Float?        // Specific size base selling price (kept synced with baseSellingPrice)
-  retailMrp          Float?        // Size-specific Retail MRP
-  baseSellingPrice   Float?        // Size-specific Base Selling Price (normal days)
-  diwaliSellingPrice Float?        // Size-specific Diwali Selling Price (active Diwali sale)
-  additionalPrice    Float        @default(0)
+  paperType            String?       // Optional/Legacy: "Matte", "Glossy"
+  price                Float?        // Specific size base selling price (kept synced with baseSellingPrice)
+  retailMrp            Float?        // Size-specific Retail MRP
+  baseSellingPrice     Float?        // Size-specific Base Selling Price (normal days)
+  festivalSellingPrice Float?        // Size-specific Festival Selling Price (when festival pricing is active)
+  additionalPrice      Float         @default(0)
   stock           Int          @default(10)
   SKU             String       @unique
   cartItems       CartItem[]
@@ -215,18 +220,20 @@ model Cart {
 }
 
 model CartItem {
-  id             String          @id @default(cuid())
-  cartId         String
-  cart           Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  productId      String
-  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  variantId      String?
-  variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  customPosterId String?         @unique
-  customPoster   CustomPoster?   @relation(fields: [customPosterId], references: [id], onDelete: Cascade)
-  quantity       Int             @default(1)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id                  String             @id @default(cuid())
+  cartId              String
+  cart                Cart               @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId           String?
+  product             Product?           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId           String?
+  variant             ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  customPosterId      String?            @unique
+  customPoster        CustomPoster?      @relation(fields: [customPosterId], references: [id], onDelete: Cascade)
+  customMerchandiseId String?            @unique
+  customMerchandise   CustomMerchandise? @relation(fields: [customMerchandiseId], references: [id], onDelete: Cascade)
+  quantity            Int                @default(1)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 }
 
 model ProductLike {
@@ -288,27 +295,30 @@ model Order {
 }
 
 model OrderItem {
-  id             String          @id @default(cuid())
-  orderId        String
-  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId      String?
-  product        Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
-  variantId      String?
-  variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  customPosterId String?         @unique
-  customPoster   CustomPoster?   @relation(fields: [customPosterId], references: [id], onDelete: SetNull)
-  title              String
-  price              Float
-  retailMrp          Float?
-  baseSellingPrice   Float?
-  diwaliSellingPrice Float?
-  quantity           Int
-  sizeName       String
-  sizeDimensions String
-  frameName      String?
-  paperType      String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id                    String             @id @default(cuid())
+  orderId               String
+  order                 Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId             String?
+  product               Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variantId             String?
+  variant               ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  customPosterId        String?            @unique
+  customPoster          CustomPoster?      @relation(fields: [customPosterId], references: [id], onDelete: SetNull)
+  customMerchandiseId   String?            @unique
+  customMerchandise     CustomMerchandise? @relation(fields: [customMerchandiseId], references: [id], onDelete: SetNull)
+  title                 String
+  price                 Float
+  retailMrp             Float?
+  baseSellingPrice      Float?
+  festivalSellingPrice  Float?
+  festivalPricingActive Boolean?
+  quantity              Int
+  sizeName              String
+  sizeDimensions        String
+  frameName             String?
+  paperType             String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 }
 
 model Payment {
@@ -463,4 +473,73 @@ model ContactMessage {
   message   String   @db.Text
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+model StorePricingConfig {
+  id                      String   @id @default("default")
+  isFestivalPricingActive Boolean  @default(false)
+  festivalLabel           String   @default("Festival Offer")
+  sizePricingDefaults     Json?
+  updatedBy               String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model MerchandiseProduct {
+  id             String                   @id @default(cuid())
+  name           String
+  slug           String                   @unique
+  type           MerchandiseType
+  description    String                   @db.Text
+  color          String                   @default("Black")
+  frontMockupUrl String
+  backMockupUrl  String
+  active         Boolean                  @default(true)
+  sizes          MerchandiseSizePricing[]
+  customItems    CustomMerchandise[]
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+}
+
+model MerchandiseSizePricing {
+  id                   String             @id @default(cuid())
+  merchandiseId        String
+  merchandise          MerchandiseProduct @relation(fields: [merchandiseId], references: [id], onDelete: Cascade)
+  sizeCode             String
+  sortOrder            Int                @default(0)
+  enabled              Boolean            @default(true)
+  retailMrp            Float
+  baseSellingPrice     Float
+  festivalSellingPrice Float
+  stock                Int                @default(50)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@unique([merchandiseId, sizeCode])
+}
+
+model CustomMerchandise {
+  id                    String             @id @default(cuid())
+  merchandiseId         String
+  merchandise           MerchandiseProduct @relation(fields: [merchandiseId], references: [id], onDelete: Restrict)
+  productType           MerchandiseType
+  sizeCode              String
+  color                 String             @default("Black")
+  frontDesignUrl        String?
+  frontDesignPublicId   String?
+  backDesignUrl         String?
+  backDesignPublicId    String?
+  frontPreviewUrl       String?
+  backPreviewUrl        String?
+  frontConfig           Json?
+  backConfig            Json?
+  retailMrp             Float
+  baseSellingPrice      Float
+  festivalSellingPrice  Float
+  unitPrice             Float
+  festivalPricingActive Boolean            @default(false)
+  cartItem              CartItem?
+  orderItem             OrderItem?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 }

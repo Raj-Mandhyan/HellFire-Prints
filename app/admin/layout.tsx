@@ -18,7 +18,7 @@ export default async function AdminLayout({
     redirect('/login');
   }
 
-  // Render Access Denied if not an admin (using clean pre-Diwali header, no Diwali Navbar)
+  // Render Access Denied if not an admin
   if (user.role !== 'ADMIN') {
     return (
       <div className="min-h-screen bg-[#080304] text-[#F5F5F5] flex flex-col font-sans selection:bg-[#C1121F] selection:text-white relative z-10">
@@ -67,7 +67,7 @@ export default async function AdminLayout({
 
   return (
     <div className="min-h-screen bg-transparent text-[#F5F5F5] flex flex-col font-sans selection:bg-[#C1121F] selection:text-white relative z-10">
-      {/* Original Pre-Diwali Admin Header */}
+      {/* Admin Header */}
       <header className="sticky top-0 z-40 w-full border-b border-neutral-900/80 bg-neutral-950/90 backdrop-blur-md shadow-lg shadow-black/45">
         <div className="px-6 h-16 flex items-center justify-between">
           <Link href="/admin" className="flex items-center gap-2 group">

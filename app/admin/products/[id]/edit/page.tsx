@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/auth';
+import { getStorePricingConfig } from '@/lib/pricing-server';
 import ProductForm from '@/components/ProductForm';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -19,8 +20,8 @@ export default async function AdminEditProductPage({ params }: EditProductPagePr
 
   const { id } = await params;
 
-  // Load product, categories, images and inventory
-  const [product, categories] = await Promise.all([
+  // Load product, categories, images, inventory, and live pricing config
+  const [product, categories, pricingConfig] = await Promise.all([
     prisma.product.findUnique({
       where: { id },
       include: {
@@ -42,6 +43,7 @@ export default async function AdminEditProductPage({ params }: EditProductPagePr
         name: 'asc',
       },
     }),
+    getStorePricingConfig(),
   ]);
 
   if (!product) {
@@ -69,7 +71,7 @@ export default async function AdminEditProductPage({ params }: EditProductPagePr
         </div>
       </div>
 
-      <ProductForm categories={categories} initialData={product} />
+      <ProductForm categories={categories} initialData={product} pricingConfig={pricingConfig} />
     </div>
   );
 }

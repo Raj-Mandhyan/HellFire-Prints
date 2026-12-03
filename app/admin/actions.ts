@@ -9,10 +9,18 @@ import { validateImageUrl } from '@/lib/image-validation';
 import { sendOrderAdminNotification } from '@/lib/email';
 import {
   RETAIL_MRP_SIZE_PRICES,
-  DIWALI_SIZE_PRICES,
+  FESTIVAL_SIZE_PRICES,
+  STANDARD_POSTER_SIZES,
+  SizePricingDefaultsMap,
   ThreeTierPriceValues,
   validateThreeTierPriceHierarchy,
 } from '@/lib/pricing';
+import { getStorePricingConfig } from '@/lib/pricing-server';
+import {
+  GARMENT_SIZE_CODES,
+  GarmentType,
+  isValidMockupUrl,
+} from '@/lib/merchandise';
 
 // Helper to validate and normalize slug
 async function generateUniqueSlug(title: string, currentProductId?: string): Promise<string> {
@@ -48,7 +56,7 @@ async function generateUniqueSlug(title: string, currentProductId?: string): Pro
 
 /**
  * Parse and validate Three-Tier pricing from FormData for all 4 poster sizes (A3, A4, A5, A6).
- * Enforces: Retail MRP >= Base Selling Price >= Diwali Selling Price > 0.
+ * Enforces: Retail MRP >= Base Selling Price >= Festival Selling Price > 0.
  */
 function parseAndValidateSizeTierPrices(
   formData: FormData
@@ -67,19 +75,19 @@ function parseAndValidateSizeTierPrices(
     }
 
     const mrpRaw = formData.get(`mrp_${code}`) as string | null;
-    const diwaliRaw = formData.get(`diwali_${code}`) as string | null;
+    const festivalRaw = formData.get(`festival_${code}`) as string | null;
 
     const mrpVal =
       mrpRaw !== null && mrpRaw.trim() !== ''
         ? parseFloat(mrpRaw)
         : Math.max(baseVal, RETAIL_MRP_SIZE_PRICES[code] ?? baseVal);
 
-    const diwaliVal =
-      diwaliRaw !== null && diwaliRaw.trim() !== ''
-        ? parseFloat(diwaliRaw)
-        : Math.min(baseVal, DIWALI_SIZE_PRICES[code] ?? baseVal);
+    const festivalVal =
+      festivalRaw !== null && festivalRaw.trim() !== ''
+        ? parseFloat(festivalRaw)
+        : Math.min(baseVal, FESTIVAL_SIZE_PRICES[code] ?? baseVal);
 
-    const check = validateThreeTierPriceHierarchy(mrpVal, baseVal, diwaliVal, `Size ${code}`);
+    const check = validateThreeTierPriceHierarchy(mrpVal, baseVal, festivalVal, `Size ${code}`);
     if (!check.valid) {
       return { valid: false, error: check.error || `Invalid pricing hierarchy for size ${code}.` };
     }
@@ -101,7 +109,7 @@ export async function createProductAction(prevState: unknown, formData: FormData
     const description = formData.get('description') as string;
     const priceRaw = formData.get('price') as string;
     const MRPRaw = formData.get('MRP') as string;
-    const diwaliPriceRaw = formData.get('diwaliPrice') as string;
+    const festivalPriceRaw = formData.get('festivalPrice') as string;
     const discountRaw = formData.get('discount') as string;
     const SKU = formData.get('SKU') as string;
     const categoryId = formData.get('categoryId') as string;
@@ -125,13 +133,13 @@ export async function createProductAction(prevState: unknown, formData: FormData
     // Product-level A4 summary fields default to A4 Three-Tier prices
     const price = priceRaw ? parseFloat(priceRaw) : tierA4.baseSellingPrice;
     const MRP = MRPRaw ? parseFloat(MRPRaw) : tierA4.retailMrp;
-    const diwaliPrice = diwaliPriceRaw ? parseFloat(diwaliPriceRaw) : tierA4.diwaliSellingPrice;
+    const festivalPrice = festivalPriceRaw ? parseFloat(festivalPriceRaw) : tierA4.festivalSellingPrice;
     const discount = discountRaw ? parseFloat(discountRaw) : 0;
     const stock = parseInt(stockRaw, 10);
 
     if (isNaN(price) || price <= 0) return { error: 'Base Selling Price must be a valid positive number.' };
     if (isNaN(MRP) || MRP <= 0) return { error: 'Retail MRP must be a valid positive number.' };
-    if (isNaN(diwaliPrice) || diwaliPrice <= 0) return { error: 'Diwali Selling Price must be a valid positive number.' };
+    if (isNaN(festivalPrice) || festivalPrice <= 0) return { error: 'Festival Selling Price must be a valid positive number.' };
     if (isNaN(discount) || discount < 0 || discount > 100) return { error: 'Discount must be between 0 and 100.' };
     if (isNaN(stock) || stock < 0) return { error: 'Stock must be a valid non-negative integer.' };
 
@@ -204,7 +212,7 @@ export async function createProductAction(prevState: unknown, formData: FormData
       price: number;
       retailMrp: number;
       baseSellingPrice: number;
-      diwaliSellingPrice: number;
+      festivalSellingPrice: number;
       additionalPrice: number;
       stock: number;
       SKU: string;
@@ -220,7 +228,7 @@ export async function createProductAction(prevState: unknown, formData: FormData
         price: tier.baseSellingPrice,
         retailMrp: tier.retailMrp,
         baseSellingPrice: tier.baseSellingPrice,
-        diwaliSellingPrice: tier.diwaliSellingPrice,
+        festivalSellingPrice: tier.festivalSellingPrice,
         additionalPrice: 0,
         stock, // sync initial stock
         SKU: variantSKU,
@@ -239,7 +247,7 @@ export async function createProductAction(prevState: unknown, formData: FormData
           description,
           price: tierA4.baseSellingPrice,
           MRP: tierA4.retailMrp,
-          diwaliPrice: tierA4.diwaliSellingPrice,
+          festivalPrice: tierA4.festivalSellingPrice,
           discount,
           SKU,
           featured,
@@ -306,7 +314,7 @@ export async function updateProductAction(prevState: unknown, formData: FormData
     const description = formData.get('description') as string;
     const priceRaw = formData.get('price') as string;
     const MRPRaw = formData.get('MRP') as string;
-    const diwaliPriceRaw = formData.get('diwaliPrice') as string;
+    const festivalPriceRaw = formData.get('festivalPrice') as string;
     const discountRaw = formData.get('discount') as string;
     const SKU = formData.get('SKU') as string;
     const categoryId = formData.get('categoryId') as string;
@@ -329,7 +337,7 @@ export async function updateProductAction(prevState: unknown, formData: FormData
 
     const existingProduct = await prisma.product.findUnique({
       where: { id },
-      select: { price: true, MRP: true, diwaliPrice: true },
+      select: { price: true, MRP: true, festivalPrice: true },
     });
 
     const parsedPriceInput = priceRaw ? parseFloat(priceRaw) : tierA4.baseSellingPrice;
@@ -346,18 +354,18 @@ export async function updateProductAction(prevState: unknown, formData: FormData
       ? Math.max(price, parseFloat(MRPRaw))
       : tierA4.retailMrp;
 
-    const diwaliPrice = formData.has('diwali_A4')
-      ? tierA4.diwaliSellingPrice
-      : diwaliPriceRaw
-      ? Math.min(price, parseFloat(diwaliPriceRaw))
-      : tierA4.diwaliSellingPrice;
+    const festivalPrice = formData.has('festival_A4')
+      ? tierA4.festivalSellingPrice
+      : festivalPriceRaw
+      ? Math.min(price, parseFloat(festivalPriceRaw))
+      : tierA4.festivalSellingPrice;
 
     const discount = discountRaw ? parseFloat(discountRaw) : 0;
     const stock = parseInt(stockRaw, 10);
 
     if (isNaN(price) || price <= 0) return { error: 'Base Selling Price must be a valid positive number.' };
     if (isNaN(MRP) || MRP <= 0) return { error: 'Retail MRP must be a valid positive number.' };
-    if (isNaN(diwaliPrice) || diwaliPrice <= 0) return { error: 'Diwali Selling Price must be a valid positive number.' };
+    if (isNaN(festivalPrice) || festivalPrice <= 0) return { error: 'Festival Selling Price must be a valid positive number.' };
     if (isNaN(discount) || discount < 0 || discount > 100) return { error: 'Discount must be between 0 and 100.' };
     if (isNaN(stock) || stock < 0) return { error: 'Stock must be a valid non-negative integer.' };
 
@@ -405,7 +413,7 @@ export async function updateProductAction(prevState: unknown, formData: FormData
           description,
           price,
           MRP,
-          diwaliPrice,
+          festivalPrice,
           discount,
           SKU,
           active,
@@ -442,7 +450,7 @@ export async function updateProductAction(prevState: unknown, formData: FormData
               price: tier.baseSellingPrice,
               retailMrp: tier.retailMrp,
               baseSellingPrice: tier.baseSellingPrice,
-              diwaliSellingPrice: tier.diwaliSellingPrice,
+              festivalSellingPrice: tier.festivalSellingPrice,
               stock,
             },
           });
@@ -456,7 +464,7 @@ export async function updateProductAction(prevState: unknown, formData: FormData
               price: tier.baseSellingPrice,
               retailMrp: tier.retailMrp,
               baseSellingPrice: tier.baseSellingPrice,
-              diwaliSellingPrice: tier.diwaliSellingPrice,
+              festivalSellingPrice: tier.festivalSellingPrice,
               additionalPrice: 0,
               stock,
               SKU: variantSKU,
@@ -742,5 +750,453 @@ export async function markCodPaymentCollectedAction(orderId: string) {
     console.error('Mark COD payment collected error:', error);
     const message = error instanceof Error ? error.message : String(error);
     return { error: message || 'Failed to update COD payment status.' };
+  }
+}
+
+/**
+ * Server Action: Explicitly Activate or Deactivate Festival Pricing (Admin Only)
+ * Persisted in StorePricingConfig. Never triggered automatically by editing prices.
+ */
+export async function toggleFestivalPricingAction(
+  isFestivalPricingActive: boolean,
+  festivalLabel?: string
+) {
+  try {
+    const admin = await requireAdmin();
+    const currentConfig = await getStorePricingConfig();
+    const sanitizedLabel =
+      typeof festivalLabel === 'string' && festivalLabel.trim().length > 0
+        ? festivalLabel.trim().slice(0, 60)
+        : currentConfig.festivalLabel;
+
+    const updated = await prisma.storePricingConfig.upsert({
+      where: { id: 'default' },
+      update: {
+        isFestivalPricingActive: Boolean(isFestivalPricingActive),
+        festivalLabel: sanitizedLabel,
+        updatedBy: admin.email || admin.id,
+      },
+      create: {
+        id: 'default',
+        isFestivalPricingActive: Boolean(isFestivalPricingActive),
+        festivalLabel: sanitizedLabel,
+        sizePricingDefaults: currentConfig.sizePricingDefaults as unknown as object,
+        updatedBy: admin.email || admin.id,
+      },
+    });
+
+    try {
+      revalidatePath('/', 'layout');
+      revalidatePath('/');
+      revalidatePath('/search');
+      revalidatePath('/cart');
+      revalidatePath('/checkout');
+      revalidatePath('/custom-poster');
+      revalidatePath('/merchandise');
+      revalidatePath('/admin');
+      revalidatePath('/admin/pricing');
+      revalidatePath('/admin/products');
+      revalidatePath('/admin/merchandise');
+    } catch {
+      // Safe fallback outside Next.js request lifecycle
+    }
+
+    return {
+      success: true,
+      isFestivalPricingActive: updated.isFestivalPricingActive,
+      festivalLabel: updated.festivalLabel,
+      message: updated.isFestivalPricingActive
+        ? 'Festival Pricing is now ACTIVE across Posters, Custom Posters, and Merchandise.'
+        : 'Festival Pricing has been DEACTIVATED. Normal Base Selling Prices are now live.',
+    };
+  } catch (error: unknown) {
+    console.error('Toggle festival pricing error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: message || 'Failed to update Festival Pricing status.' };
+  }
+}
+
+/**
+ * Server Action: Update Store-Wide Three-Tier Poster Size Pricing (Admin Only)
+ * Strictly validates Retail MRP >= Base Selling Price >= Festival Selling Price > 0.
+ * Never activates or alters isFestivalPricingActive automatically.
+ */
+export async function updateStorePricingDefaultsAction(input: {
+  sizePricingDefaults: SizePricingDefaultsMap;
+  festivalLabel?: string;
+  applyToStandardProducts?: boolean;
+}) {
+  try {
+    const admin = await requireAdmin();
+    const currentConfig = await getStorePricingConfig();
+
+    const validatedMap: Record<string, ThreeTierPriceValues> = {};
+    for (const code of STANDARD_POSTER_SIZES) {
+      const entry = input.sizePricingDefaults?.[code];
+      if (!entry) {
+        return { error: `Pricing values for poster size ${code} are required.` };
+      }
+      const check = validateThreeTierPriceHierarchy(
+        Number(entry.retailMrp),
+        Number(entry.baseSellingPrice),
+        Number(entry.festivalSellingPrice),
+        `Size ${code}`
+      );
+      if (!check.valid) {
+        return { error: check.error || `Invalid pricing hierarchy for size ${code}.` };
+      }
+      validatedMap[code] = check.normalized;
+    }
+
+    const sanitizedLabel =
+      typeof input.festivalLabel === 'string' && input.festivalLabel.trim().length > 0
+        ? input.festivalLabel.trim().slice(0, 60)
+        : currentConfig.festivalLabel;
+
+    let updatedProductsCount = 0;
+    let updatedVariantsCount = 0;
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Persist defaults in StorePricingConfig without changing isFestivalPricingActive
+      await tx.storePricingConfig.upsert({
+        where: { id: 'default' },
+        update: {
+          festivalLabel: sanitizedLabel,
+          sizePricingDefaults: validatedMap as unknown as object,
+          updatedBy: admin.email || admin.id,
+        },
+        create: {
+          id: 'default',
+          isFestivalPricingActive: currentConfig.isFestivalPricingActive,
+          festivalLabel: sanitizedLabel,
+          sizePricingDefaults: validatedMap as unknown as object,
+          updatedBy: admin.email || admin.id,
+        },
+      });
+
+      // 2. Optionally apply updated size pricing to standard single-poster catalog products
+      //    (preserves custom multi-piece set products such as 3-piece / 10-piece / 50-piece sets)
+      if (input.applyToStandardProducts) {
+        const prevA4Base = currentConfig.sizePricingDefaults.A4.baseSellingPrice;
+        const allProducts = await tx.product.findMany({
+          select: { id: true, title: true, price: true },
+        });
+
+        const standardProductIds = allProducts
+          .filter((p) => {
+            const lowerTitle = p.title.toLowerCase();
+            const isSetProduct =
+              lowerTitle.includes('piece set') ||
+              lowerTitle.includes('collage set') ||
+              lowerTitle.includes('pack of');
+            return !isSetProduct || p.price === prevA4Base;
+          })
+          .map((p) => p.id);
+
+        if (standardProductIds.length > 0) {
+          const tierA4 = validatedMap.A4;
+          const prodUpdate = await tx.product.updateMany({
+            where: { id: { in: standardProductIds } },
+            data: {
+              MRP: tierA4.retailMrp,
+              price: tierA4.baseSellingPrice,
+              festivalPrice: tierA4.festivalSellingPrice,
+            },
+          });
+          updatedProductsCount = prodUpdate.count;
+
+          const dbSizes = await tx.productSize.findMany({
+            where: { name: { in: [...STANDARD_POSTER_SIZES] } },
+          });
+
+          for (const size of dbSizes) {
+            const tier = validatedMap[size.name];
+            if (!tier) continue;
+            const varUpdate = await tx.productVariant.updateMany({
+              where: {
+                productId: { in: standardProductIds },
+                sizeId: size.id,
+              },
+              data: {
+                retailMrp: tier.retailMrp,
+                baseSellingPrice: tier.baseSellingPrice,
+                price: tier.baseSellingPrice,
+                festivalSellingPrice: tier.festivalSellingPrice,
+              },
+            });
+            updatedVariantsCount += varUpdate.count;
+          }
+        }
+      }
+    });
+
+    try {
+      revalidatePath('/', 'layout');
+      revalidatePath('/');
+      revalidatePath('/search');
+      revalidatePath('/cart');
+      revalidatePath('/checkout');
+      revalidatePath('/custom-poster');
+      revalidatePath('/admin');
+      revalidatePath('/admin/pricing');
+      revalidatePath('/admin/products');
+    } catch {
+      // Safe fallback outside Next.js request lifecycle
+    }
+
+    return {
+      success: true,
+      sizePricingDefaults: validatedMap as SizePricingDefaultsMap,
+      festivalLabel: sanitizedLabel,
+      updatedProductsCount,
+      updatedVariantsCount,
+      message: input.applyToStandardProducts
+        ? `Pricing saved! Updated defaults and synced ${updatedProductsCount} standard products (${updatedVariantsCount} size variants).`
+        : 'Global poster size pricing defaults saved successfully.',
+    };
+  } catch (error: unknown) {
+    console.error('Update store pricing defaults error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: message || 'Failed to update store pricing defaults.' };
+  }
+}
+
+/**
+ * Server Action: Update Merchandise Product, Mockups, Enabled Sizes & Three-Tier Pricing (Admin Only)
+ */
+export async function updateMerchandiseProductAction(input: {
+  id: string;
+  name: string;
+  description: string;
+  active: boolean;
+  frontMockupUrl: string;
+  backMockupUrl: string;
+  sizes: Array<{
+    sizeCode: string;
+    enabled: boolean;
+    retailMrp: number;
+    baseSellingPrice: number;
+    festivalSellingPrice: number;
+    stock: number;
+  }>;
+}) {
+  try {
+    await requireAdmin();
+
+    const id = String(input.id || '').trim();
+    const name = String(input.name || '').trim();
+    const description = String(input.description || '').trim();
+    const frontMockupUrl = String(input.frontMockupUrl || '').trim();
+    const backMockupUrl = String(input.backMockupUrl || '').trim();
+
+    if (!id || !name || !description) {
+      return { error: 'Product ID, name, and description are required.' };
+    }
+    if (!isValidMockupUrl(frontMockupUrl) || !isValidMockupUrl(backMockupUrl)) {
+      return {
+        error: 'Front and Back mockup URLs must be valid HTTPS image links or /mockups/ paths.',
+      };
+    }
+
+    if (!Array.isArray(input.sizes) || input.sizes.length === 0) {
+      return { error: 'At least one garment size configuration is required.' };
+    }
+
+    const validatedSizes: Array<{
+      sizeCode: string;
+      sortOrder: number;
+      enabled: boolean;
+      retailMrp: number;
+      baseSellingPrice: number;
+      festivalSellingPrice: number;
+      stock: number;
+    }> = [];
+
+    for (const s of input.sizes) {
+      const code = String(s.sizeCode || '').trim().toUpperCase();
+      const idx = GARMENT_SIZE_CODES.indexOf(code as (typeof GARMENT_SIZE_CODES)[number]);
+      if (idx === -1) {
+        return { error: `Unsupported garment size "${code}". Allowed sizes: S, M, L, XL, XXL, XXXL.` };
+      }
+
+      const check = validateThreeTierPriceHierarchy(
+        Number(s.retailMrp),
+        Number(s.baseSellingPrice),
+        Number(s.festivalSellingPrice),
+        `${name} — Size ${code}`
+      );
+      if (!check.valid) {
+        return { error: check.error || `Invalid pricing for size ${code}.` };
+      }
+
+      const stock = Math.max(0, Math.floor(Number(s.stock)));
+      if (!Number.isFinite(stock)) {
+        return { error: `Invalid stock quantity for size ${code}.` };
+      }
+
+      validatedSizes.push({
+        sizeCode: code,
+        sortOrder: idx + 1,
+        enabled: Boolean(s.enabled),
+        retailMrp: check.normalized.retailMrp,
+        baseSellingPrice: check.normalized.baseSellingPrice,
+        festivalSellingPrice: check.normalized.festivalSellingPrice,
+        stock,
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.merchandiseProduct.update({
+        where: { id },
+        data: {
+          name,
+          description,
+          active: Boolean(input.active),
+          color: 'Black',
+          frontMockupUrl,
+          backMockupUrl,
+        },
+      });
+
+      for (const s of validatedSizes) {
+        await tx.merchandiseSizePricing.upsert({
+          where: {
+            merchandiseId_sizeCode: {
+              merchandiseId: id,
+              sizeCode: s.sizeCode,
+            },
+          },
+          update: {
+            sortOrder: s.sortOrder,
+            enabled: s.enabled,
+            retailMrp: s.retailMrp,
+            baseSellingPrice: s.baseSellingPrice,
+            festivalSellingPrice: s.festivalSellingPrice,
+            stock: s.stock,
+          },
+          create: {
+            merchandiseId: id,
+            sizeCode: s.sizeCode,
+            sortOrder: s.sortOrder,
+            enabled: s.enabled,
+            retailMrp: s.retailMrp,
+            baseSellingPrice: s.baseSellingPrice,
+            festivalSellingPrice: s.festivalSellingPrice,
+            stock: s.stock,
+          },
+        });
+      }
+    });
+
+    try {
+      revalidatePath('/', 'layout');
+      revalidatePath('/');
+      revalidatePath('/merchandise');
+      revalidatePath('/cart');
+      revalidatePath('/checkout');
+      revalidatePath('/admin/merchandise');
+    } catch {
+      // Safe fallback outside Next.js request lifecycle
+    }
+
+    return {
+      success: true,
+      message: `${name} updated successfully.`,
+    };
+  } catch (error: unknown) {
+    console.error('Update merchandise product error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: message || 'Failed to update merchandise product.' };
+  }
+}
+
+/**
+ * Server Action: Create a New Merchandise Product (Strictly Half Sleeve T-Shirt or Hoodie, Admin Only)
+ */
+export async function createMerchandiseProductAction(input: {
+  name: string;
+  type: GarmentType;
+  description: string;
+  frontMockupUrl?: string;
+  backMockupUrl?: string;
+}) {
+  try {
+    await requireAdmin();
+
+    const name = String(input.name || '').trim();
+    const description = String(input.description || '').trim();
+    const type = input.type;
+
+    if (type !== 'HALF_SLEEVE_TSHIRT' && type !== 'HOODIE') {
+      return { error: 'Only Half Sleeve T-Shirts and Hoodies are supported.' };
+    }
+    if (!name || !description) {
+      return { error: 'Merchandise name and description are required.' };
+    }
+
+    const defaultFront =
+      type === 'HOODIE' ? '/mockups/black-hoodie-front.jpg' : '/mockups/black-tshirt-front.jpg';
+    const defaultBack =
+      type === 'HOODIE' ? '/mockups/black-hoodie-back.jpg' : '/mockups/black-tshirt-back.jpg';
+
+    const frontMockupUrl = input.frontMockupUrl?.trim() || defaultFront;
+    const backMockupUrl = input.backMockupUrl?.trim() || defaultBack;
+
+    if (!isValidMockupUrl(frontMockupUrl) || !isValidMockupUrl(backMockupUrl)) {
+      return { error: 'Invalid mockup image URL.' };
+    }
+
+    const baseSlug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'custom-apparel';
+    const slug = `${baseSlug}-${Date.now().toString(36)}`;
+
+    const defaultMrp = type === 'HOODIE' ? 1499 : 799;
+    const defaultBase = type === 'HOODIE' ? 999 : 499;
+    const defaultFestival = type === 'HOODIE' ? 799 : 399;
+
+    const created = await prisma.merchandiseProduct.create({
+      data: {
+        name,
+        slug,
+        type,
+        description,
+        color: 'Black',
+        frontMockupUrl,
+        backMockupUrl,
+        active: true,
+        sizes: {
+          create: GARMENT_SIZE_CODES.map((code, idx) => ({
+            sizeCode: code,
+            sortOrder: idx + 1,
+            enabled: true,
+            retailMrp: defaultMrp,
+            baseSellingPrice: defaultBase,
+            festivalSellingPrice: defaultFestival,
+            stock: 50,
+          })),
+        },
+      },
+    });
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/merchandise');
+      revalidatePath('/admin/merchandise');
+    } catch {
+      // Safe fallback
+    }
+
+    return {
+      success: true,
+      id: created.id,
+      message: `${created.name} created with default S–XXXL sizes.`,
+    };
+  } catch (error: unknown) {
+    console.error('Create merchandise product error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: message || 'Failed to create merchandise product.' };
   }
 }
