@@ -2,7 +2,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable react-hooks/immutability */
 /* eslint-disable react-hooks/set-state-in-effect */
-/* eslint-disable prefer-const */
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
@@ -11,7 +10,7 @@ import Footer from '@/components/Footer';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { 
+import {
   Upload, ShoppingBag, ArrowLeft, Info, Type, Settings, Crop,
   Undo2, Redo2, RotateCcw, Save, Trash2, Layers, Sparkles, Check,
   Loader2, Bold, Italic, AlignLeft, AlignCenter, AlignRight,
@@ -178,21 +177,30 @@ function ConfiguratorContent() {
 
     import('fabric').then((module) => {
       if (!isMounted || !canvasRef.current) return;
-      
+
       setFabricModule(module);
       const f = module.fabric;
-      
+
       // Prevent tainted canvas errors by defaulting all Fabric images to use anonymous CORS
       f.Image.prototype.crossOrigin = 'anonymous';
-      
+
       // Prevent wrapping the canvas element multiple times
       if (canvasRef.current.classList.contains('lower-canvas') || (canvasRef.current.parentNode as HTMLElement)?.classList?.contains('canvas-container')) {
         return;
       }
-      
+
+      const getResponsiveCanvasWidth = () => {
+        if (typeof window === 'undefined') return 360;
+        if (window.innerWidth >= 440) return 360;
+        return Math.max(244, Math.min(360, window.innerWidth - 76));
+      };
+
+      const initWidth = getResponsiveCanvasWidth();
+      const initHeight = Math.round(initWidth / (21 / 29.7));
+
       canvas = new f.Canvas(canvasRef.current, {
-        width: 360,
-        height: 509,
+        width: initWidth,
+        height: initHeight,
         backgroundColor: '#050816',
         preserveObjectStacking: true,
       });
@@ -202,8 +210,8 @@ function ConfiguratorContent() {
       const clipRect = new f.Rect({
         left: 0,
         top: 0,
-        width: 360,
-        height: 509,
+        width: initWidth,
+        height: initHeight,
         absolutePositioned: true
       });
       canvas.clipPath = clipRect;
@@ -224,15 +232,15 @@ function ConfiguratorContent() {
 
       const updateHistory = () => {
         if (!isMounted || isStateChanging.current) return;
-        
+
         const state = JSON.stringify(canvas.toJSON());
         if (historyIndex.current < history.current.length - 1) {
           history.current = history.current.slice(0, historyIndex.current + 1);
         }
-        
+
         history.current.push(state);
         historyIndex.current = history.current.length - 1;
-        
+
         setCanUndo(historyIndex.current > 0);
         setCanRedo(historyIndex.current < history.current.length - 1);
         setHasUnsavedChanges(true);
@@ -243,7 +251,7 @@ function ConfiguratorContent() {
       canvas.on('object:removed', updateHistory);
 
       setFabricCanvas(canvas);
-      
+
       // Seed first history state
       const initialState = JSON.stringify(canvas.toJSON());
       history.current = [initialState];
@@ -261,37 +269,46 @@ function ConfiguratorContent() {
     };
   }, []);
 
-  // Sync aspect ratio when sizeName/orientation changes
+  // Sync aspect ratio when sizeName/orientation changes (and adapt cleanly to narrow phones without altering desktop 360px)
   useEffect(() => {
     if (!fabricCanvas || !fabricModule) return;
 
-    const size = posterSizes.find(s => s.name === sizeName);
-    let aspectRatio = size ? size.aspectRatio : 21 / 29.7; // default A4
+    const applyDimensions = () => {
+      const size = posterSizes.find(s => s.name === sizeName);
+      const aspectRatio = size ? size.aspectRatio : 21 / 29.7; // default A4
 
-    let canvasWidth = 360;
-    let canvasHeight = 509;
+      const canvasWidth =
+        typeof window !== 'undefined' && window.innerWidth < 440
+          ? Math.max(244, Math.min(360, window.innerWidth - 76))
+          : 360;
+      let canvasHeight = 509;
 
-    if (orientation === 'PORTRAIT') {
-      canvasHeight = Math.round(canvasWidth / aspectRatio);
-    } else {
-      // LANDSCAPE
-      canvasHeight = Math.round(canvasWidth * aspectRatio);
-    }
+      if (orientation === 'PORTRAIT') {
+        canvasHeight = Math.round(canvasWidth / aspectRatio);
+      } else {
+        // LANDSCAPE
+        canvasHeight = Math.round(canvasWidth * aspectRatio);
+      }
 
-    fabricCanvas.setDimensions({ width: canvasWidth, height: canvasHeight });
-    
-    // Update clipping box to match new size dimensions
-    const f = fabricModule.fabric;
-    const clipRect = new f.Rect({
-      left: 0,
-      top: 0,
-      width: canvasWidth,
-      height: canvasHeight,
-      absolutePositioned: true
-    });
-    fabricCanvas.clipPath = clipRect;
-    
-    fabricCanvas.renderAll();
+      fabricCanvas.setDimensions({ width: canvasWidth, height: canvasHeight });
+
+      // Update clipping box to match new size dimensions
+      const f = fabricModule.fabric;
+      const clipRect = new f.Rect({
+        left: 0,
+        top: 0,
+        width: canvasWidth,
+        height: canvasHeight,
+        absolutePositioned: true
+      });
+      fabricCanvas.clipPath = clipRect;
+
+      fabricCanvas.renderAll();
+    };
+
+    applyDimensions();
+    window.addEventListener('resize', applyDimensions);
+    return () => window.removeEventListener('resize', applyDimensions);
   }, [sizeName, orientation, fabricCanvas, fabricModule, posterSizes]);
 
   // Load edit item parameter if present
@@ -311,7 +328,7 @@ function ConfiguratorContent() {
               if (item.orientation) {
                 setOrientation(item.orientation);
               }
-              
+
               if (item.configuration) {
                 isStateChanging.current = true;
                 fabricCanvas.loadFromJSON(item.configuration, () => {
@@ -320,7 +337,7 @@ function ConfiguratorContent() {
                   });
                   fabricCanvas.renderAll();
                   isStateChanging.current = false;
-                  
+
                   // Setup history stack
                   history.current = [JSON.stringify(fabricCanvas.toJSON())];
                   historyIndex.current = 0;
@@ -432,7 +449,7 @@ function ConfiguratorContent() {
   // Add caption text
   const addTextElement = () => {
     if (!fabricCanvas || !fabricModule || !textInput.trim()) return;
-    
+
     const f = fabricModule.fabric;
     const textObj = new f.IText(textInput, {
       left: 50,
@@ -482,7 +499,9 @@ function ConfiguratorContent() {
     }
 
     const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!validTypes.includes(file.type)) {
+    const lowerName = (file.name || '').toLowerCase();
+    const hasValidExt = /\.(png|jpe?g|webp)$/.test(lowerName);
+    if (!validTypes.includes((file.type || '').toLowerCase()) && !hasValidExt) {
       setErrorMsg("Invalid file type. Please upload a PNG, JPG, or WEBP image.");
       return;
     }
@@ -495,70 +514,115 @@ function ConfiguratorContent() {
     setErrorMsg(null);
     setSelectedPresetId(null);
 
-    // Instant preview local blob on canvas
-    f.Image.fromURL(localUrl, (img: any) => {
-      const canvasWidth = fabricCanvas.getWidth();
-      const canvasHeight = fabricCanvas.getHeight();
+    // Instant preview local blob on canvas (awaited so addedImg always exists before Cloudinary swap)
+    const addedPreviewPromise = new Promise<any>((resolve) => {
+      f.Image.fromURL(localUrl, (img: any) => {
+        const canvasWidth = fabricCanvas.getWidth();
+        const canvasHeight = fabricCanvas.getHeight();
 
-      const scaleX = canvasWidth / img.width;
-      const scaleY = canvasHeight / img.height;
-      const maxScale = Math.max(scaleX, scaleY) * 0.95;
+        const scaleX = canvasWidth / img.width;
+        const scaleY = canvasHeight / img.height;
+        const maxScale = Math.max(scaleX, scaleY) * 0.95;
 
-      img.scale(maxScale);
-      img.set({
-        left: (canvasWidth - img.width * maxScale) / 2,
-        top: (canvasHeight - img.height * maxScale) / 2,
-      });
-      img.set('blobUrl', localUrl);
-      setCustomControls(img);
-      fabricCanvas.add(img);
-      fabricCanvas.setActiveObject(img);
-      fabricCanvas.renderAll();
-      setUploadProgress(60);
-    }, { crossOrigin: 'anonymous' });
+        img.scale(maxScale);
+        img.set({
+          left: (canvasWidth - img.width * maxScale) / 2,
+          top: (canvasHeight - img.height * maxScale) / 2,
+        });
+        img.set('blobUrl', localUrl);
+        setCustomControls(img);
+        fabricCanvas.add(img);
+        fabricCanvas.setActiveObject(img);
+        fabricCanvas.renderAll();
+        setUploadProgress(60);
+        resolve(img);
+      }, { crossOrigin: 'anonymous' });
+    });
 
-    // Upload to server Cloudinary API in background
+    // Upload to server Cloudinary API and await full Cloudinary image swap before clearing isUploading
     try {
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      const [addedImg, res] = await Promise.all([
+        addedPreviewPromise,
+        fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        }),
+      ]);
 
       const data = await res.json();
-      setUploadProgress(100);
+      setUploadProgress(90);
 
-      if (res.ok && data.success) {
-        // Swap preview blob URL with the permanent Cloudinary URL
-        const objects = fabricCanvas.getObjects();
-        const addedImg = objects.find((obj: any) => obj.get('blobUrl') === localUrl);
-        if (addedImg) {
-          addedImg.setSrc(data.url, () => {
-            addedImg.set('blobUrl', null);
-            addedImg.set('cloudinaryUrl', data.url);
-            addedImg.set('publicId', data.publicId);
-            fabricCanvas.renderAll();
-            fabricCanvas.fire('object:modified', { target: addedImg });
-          }, { crossOrigin: 'anonymous' });
+      if (res.ok && data.success && data.url) {
+        // Swap preview blob URL with the permanent Cloudinary URL and AWAIT completion
+        const targetImg =
+          addedImg ||
+          fabricCanvas.getObjects().find((obj: any) => obj.get('blobUrl') === localUrl);
+        if (targetImg) {
+          await new Promise<void>((resolve) => {
+            targetImg.setSrc(
+              data.url,
+              () => {
+                targetImg.set('blobUrl', null);
+                targetImg.set('cloudinaryUrl', data.url);
+                targetImg.set('publicId', data.publicId);
+                fabricCanvas.renderAll();
+                fabricCanvas.fire('object:modified', { target: targetImg });
+                resolve();
+              },
+              { crossOrigin: 'anonymous' }
+            );
+          });
         }
+        setUploadProgress(100);
         setSuccessMsg("Artwork securely synced and stabilized with Cloudinary CDN.");
       } else {
         setErrorMsg(data.error || "Failed to permanently store image.");
       }
     } catch (err) {
       console.error(err);
-      setErrorMsg("Network failure during upload. Canvas is still usable locally.");
+      setErrorMsg("Network failure during upload. Please try uploading again.");
     } finally {
       setIsUploading(false);
+      URL.revokeObjectURL(localUrl);
       setTimeout(() => setUploadProgress(0), 1000);
     }
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input value so mobile users can re-select or replace with the same file
+    e.target.value = '';
     if (file) processUploadedFile(file);
+  };
+
+  // Replace or remove uploaded artwork helpers for touch-friendly mobile controls
+  const replaceUploadedImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !fabricCanvas) return;
+    const existingImages = fabricCanvas
+      .getObjects()
+      .filter((obj: any) => obj.type === 'image' || obj.type === 'image-element');
+    existingImages.forEach((img: any) => fabricCanvas.remove(img));
+    fabricCanvas.discardActiveObject();
+    fabricCanvas.renderAll();
+    processUploadedFile(file);
+  };
+
+  const removeUploadedImages = () => {
+    if (!fabricCanvas) return;
+    const existingImages = fabricCanvas
+      .getObjects()
+      .filter((obj: any) => obj.type === 'image' || obj.type === 'image-element');
+    if (existingImages.length === 0) return;
+    existingImages.forEach((img: any) => fabricCanvas.remove(img));
+    fabricCanvas.discardActiveObject();
+    fabricCanvas.renderAll();
+    setSelectedPresetId(null);
+    setSuccessMsg('Uploaded artwork removed from canvas.');
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -658,7 +722,7 @@ function ConfiguratorContent() {
   // Helper to export canvas preview to Cloudinary
   const uploadCanvasThumbnail = async (): Promise<string> => {
     if (!fabricCanvas) throw new Error("Canvas not ready");
-    
+
     // Clear selection borders for clean render
     fabricCanvas.discardActiveObject();
     fabricCanvas.renderAll();
@@ -671,15 +735,15 @@ function ConfiguratorContent() {
     const resBlob = await fetch(base64Data);
     const blob = await resBlob.blob();
     const file = new File([blob], 'cyberpunk-poster-preview.png', { type: 'image/png' });
-    
+
     const formData = new FormData();
     formData.append('file', file);
-    
+
     const uploadRes = await fetch('/api/upload', {
       method: 'POST',
       body: formData,
     });
-    
+
     const data = await uploadRes.json();
     if (!uploadRes.ok || !data.success) {
       throw new Error(data.error || "Failed to render poster preview.");
@@ -739,6 +803,24 @@ function ConfiguratorContent() {
         return;
       }
 
+      // Guard: ensure no uploaded artwork still holds a temporary browser blob: URL before persisting to Cart/Order
+      if (isUploading) {
+        setErrorMsg("Your artwork is still uploading to secure cloud storage. Please wait a moment and try again.");
+        setIsAddingToCart(false);
+        return;
+      }
+      const pendingBlobObj = fabricCanvas
+        ?.getObjects()
+        ?.find((obj: any) => {
+          const src = typeof obj.getSrc === 'function' ? obj.getSrc() : obj.src || '';
+          return String(src).startsWith('blob:') || Boolean(obj.get?.('blobUrl'));
+        });
+      if (pendingBlobObj) {
+        setErrorMsg("Uploaded image has not finished syncing to cloud storage. Please re-upload your image before adding to cart.");
+        setIsAddingToCart(false);
+        return;
+      }
+
       // 1. Upload preview image
       const previewUrl = await uploadCanvasThumbnail();
       const configuration = fabricCanvas.toJSON();
@@ -789,7 +871,7 @@ function ConfiguratorContent() {
         });
         fabricCanvas.renderAll();
         isStateChanging.current = false;
-        
+
         history.current = [JSON.stringify(fabricCanvas.toJSON())];
         historyIndex.current = 0;
         setCanUndo(false);
@@ -878,50 +960,51 @@ function ConfiguratorContent() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 3.A HERO SECTION — CINEMATIC INTRODUCTION */}
+      {/* 3.A HERO SECTION — CINEMATIC INTRODUCTION                                 */}
+      {/* Compact on mobile (< 768px), 100% original on desktop (>= 768px)          */}
       {/* ========================================================================= */}
-      <section className="relative z-10 pt-10 pb-12 px-4 sm:px-6 max-w-7xl mx-auto w-full text-center">
+      <section className="relative z-10 pt-5 pb-5 md:pt-10 md:pb-12 px-3.5 sm:px-6 max-w-7xl mx-auto w-full text-center">
         {/* Holographic Studio Readiness Badge */}
-        <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A1024]/80 border border-[#287BFF]/30 backdrop-blur-md mb-6 shadow-sm">
+        <div className="inline-flex items-center gap-2 md:gap-2.5 px-3 md:px-4 py-1 md:py-1.5 rounded-full bg-[#0A1024]/80 border border-[#287BFF]/30 backdrop-blur-md mb-3 md:mb-6 shadow-sm">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00E5FF] opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00E5FF]"></span>
           </span>
-          <span className="text-[11px] font-mono font-bold tracking-widest text-[#B9F4FF] uppercase">
-            STUDIO CORE ONLINE // ARCHIVAL SYNTHESIS ENGINE V4.2
+          <span className="text-[9.5px] md:text-[11px] font-mono font-bold tracking-widest text-[#B9F4FF] uppercase">
+            STUDIO CORE ONLINE <span className="hidden sm:inline">{'// ARCHIVAL SYNTHESIS ENGINE V4.2'}</span>
           </span>
         </div>
 
         {/* Master Headline */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white mb-4 leading-none font-['Montserrat',sans-serif]">
+        <h1 className="text-2xl sm:text-5xl md:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white mb-2.5 md:mb-4 leading-none font-['Montserrat',sans-serif]">
           YOUR WALL. <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00E5FF] via-[#287BFF] to-[#B9F4FF]">YOUR UNIVERSE.</span>
         </h1>
 
         {/* Supporting Copy */}
-        <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#91A4C7] leading-relaxed mb-8">
+        <p className="max-w-2xl mx-auto text-xs sm:text-sm md:text-base text-[#91A4C7] leading-relaxed mb-4 md:mb-8">
           Transform your digital artwork, photos, and cybernetic visions into physical museum-grade wall posters.
-          Printed with ultra-density pigment inks on archival 300 GSM heavy-stock paper.
+          <span className="hidden sm:inline"> Printed with ultra-density pigment inks on archival 300 GSM heavy-stock paper.</span>
         </p>
 
         {/* Readiness Metric Strip */}
-        <div className="max-w-3xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        <div className="max-w-3xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-3 mb-4 md:mb-8">
           {[
             { label: 'FORMATS', val: 'A3, A4, A5, A6' },
             { label: 'FIDELITY', val: '300 DPI LOSSLESS' },
             { label: 'PAPER STOCK', val: '300 GSM MATTE' },
             { label: 'DISPATCH', val: 'EXPRESS SHIPPING' },
           ].map((item, i) => (
-            <div key={i} className="p-3 bg-[#0A1024]/60 border border-[#287BFF]/15 rounded-xl backdrop-blur-sm">
-              <div className="text-[9px] font-mono text-[#00E5FF] font-bold uppercase tracking-wider">{item.label}</div>
-              <div className="text-xs font-bold text-white mt-0.5">{item.val}</div>
+            <div key={i} className="p-2 md:p-3 bg-[#0A1024]/60 border border-[#287BFF]/15 rounded-xl backdrop-blur-sm">
+              <div className="text-[8.5px] md:text-[9px] font-mono text-[#00E5FF] font-bold uppercase tracking-wider">{item.label}</div>
+              <div className="text-[11px] md:text-xs font-bold text-white mt-0.5">{item.val}</div>
             </div>
           ))}
         </div>
 
-        {/* CTA to smoothly jump to workspace */}
+        {/* CTA to smoothly jump to workspace (Desktop original, compact on mobile) */}
         <a
           href="#studio-workspace"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#287BFF] to-[#00E5FF] text-[#050816] font-black text-xs uppercase tracking-widest hover:shadow-[0_0_25px_rgba(0,229,255,0.4)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+          className="hidden md:inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#287BFF] to-[#00E5FF] text-[#050816] font-black text-xs uppercase tracking-widest hover:shadow-[0_0_25px_rgba(0,229,255,0.4)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
         >
           <span>ENTER CUSTOMIZATION STUDIO</span>
           <ChevronRight className="w-4 h-4" />
@@ -931,15 +1014,15 @@ function ConfiguratorContent() {
       {/* ========================================================================= */}
       {/* 3.B & 3.C REDESIGNED WORKSPACE: PREVIEW CANVAS (LEFT) & CONTROLS (RIGHT) */}
       {/* ========================================================================= */}
-      <main id="studio-workspace" ref={workspaceRef} className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pb-20 flex flex-col lg:flex-row gap-8 items-start">
-        
+      <main id="studio-workspace" ref={workspaceRef} className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pb-28 md:pb-20 flex flex-col lg:flex-row gap-4 md:gap-8 items-start">
+
         {/* ===================================================================== */}
         {/* LEFT COLUMN: THE INTERACTIVE CANVAS & POSTER PREVIEW */}
         {/* ===================================================================== */}
-        <div className="w-full lg:flex-1 flex flex-col bg-[#0A1024]/90 border border-[#287BFF]/25 rounded-3xl p-6 sm:p-8 backdrop-blur-md shadow-2xl relative gap-6">
-          
+        <div className="w-full lg:flex-1 flex flex-col bg-[#0A1024]/90 border border-[#287BFF]/25 rounded-2xl md:rounded-3xl p-3.5 sm:p-6 md:p-8 backdrop-blur-md shadow-2xl relative gap-3.5 md:gap-6">
+
           {/* Top Canvas Bar: Navigation, Title & Tool Actions */}
-          <div className="w-full flex flex-col sm:flex-row gap-4 items-center justify-between border-b border-[#287BFF]/20 pb-4">
+          <div className="w-full flex flex-col sm:flex-row gap-2.5 md:gap-4 items-center justify-between border-b border-[#287BFF]/20 pb-3 md:pb-4">
             <div className="flex items-center gap-3">
               <Link
                 href="/"
@@ -960,11 +1043,10 @@ function ConfiguratorContent() {
               <button
                 type="button"
                 onClick={() => setViewMode('canvas')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'canvas'
-                    ? 'bg-[#287BFF] text-white shadow-[0_0_12px_rgba(40,123,255,0.5)]'
-                    : 'text-[#91A4C7] hover:text-white'
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === 'canvas'
+                  ? 'bg-[#287BFF] text-white shadow-[0_0_12px_rgba(40,123,255,0.5)]'
+                  : 'text-[#91A4C7] hover:text-white'
+                  }`}
               >
                 <Monitor className="w-3 h-3" />
                 Editor
@@ -972,11 +1054,10 @@ function ConfiguratorContent() {
               <button
                 type="button"
                 onClick={() => setViewMode('gallery')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'gallery'
-                    ? 'bg-[#00E5FF] text-[#050816] shadow-[0_0_12px_rgba(0,229,255,0.5)]'
-                    : 'text-[#91A4C7] hover:text-white'
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === 'gallery'
+                  ? 'bg-[#00E5FF] text-[#050816] shadow-[0_0_12px_rgba(0,229,255,0.5)]'
+                  : 'text-[#91A4C7] hover:text-white'
+                  }`}
               >
                 <Eye className="w-3 h-3" />
                 Gallery View
@@ -1078,11 +1159,10 @@ function ConfiguratorContent() {
           )}
 
           {/* THE MAIN POSTER CANVAS STAGE */}
-          <div className={`relative w-full flex items-center justify-center p-6 sm:p-10 rounded-2xl overflow-hidden transition-all duration-500 ${
-            viewMode === 'gallery'
-              ? 'bg-gradient-to-b from-[#141d33] to-[#0a1020] border-2 border-[#287BFF]/30 min-h-[560px]'
-              : 'bg-[#050816] border border-[#287BFF]/20 min-h-[540px]'
-          }`}>
+          <div className={`relative w-full flex items-center justify-center p-3 sm:p-6 md:p-10 rounded-xl md:rounded-2xl overflow-hidden transition-all duration-500 ${viewMode === 'gallery'
+            ? 'bg-gradient-to-b from-[#141d33] to-[#0a1020] border-2 border-[#287BFF]/30 min-h-[340px] md:min-h-[560px]'
+            : 'bg-[#050816] border border-[#287BFF]/20 min-h-[320px] md:min-h-[540px]'
+            }`}>
             {/* Gallery Atmospheric Lighting & Wall Accent */}
             {viewMode === 'gallery' && (
               <>
@@ -1122,8 +1202,8 @@ function ConfiguratorContent() {
         {/* ===================================================================== */}
         {/* RIGHT COLUMN: THE 4-STEP CONFIGURATION STUDIO CONTROL PANEL */}
         {/* ===================================================================== */}
-        <div className="w-full lg:w-[420px] shrink-0 flex flex-col bg-[#0A1024]/90 border border-[#287BFF]/25 rounded-3xl overflow-hidden backdrop-blur-md shadow-2xl">
-          
+        <div className="w-full lg:w-[420px] shrink-0 flex flex-col bg-[#0A1024]/90 border border-[#287BFF]/25 rounded-2xl md:rounded-3xl overflow-hidden backdrop-blur-md shadow-2xl">
+
           {/* Studio Navigation Tabs */}
           <div className="grid grid-cols-5 border-b border-[#287BFF]/20 bg-[#050816]/70 text-center">
             {[
@@ -1139,11 +1219,10 @@ function ConfiguratorContent() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`py-3.5 flex flex-col items-center justify-center gap-1 text-[10px] font-black uppercase tracking-wider transition-all border-b-2 cursor-pointer ${
-                    isActive
-                      ? 'border-[#00E5FF] text-[#00E5FF] bg-[#287BFF]/10 shadow-[inset_0_-2px_10px_rgba(0,229,255,0.2)]'
-                      : 'border-transparent text-[#91A4C7] hover:text-white hover:bg-[#101A33]/30'
-                  }`}
+                  className={`py-2.5 md:py-3.5 flex flex-col items-center justify-center gap-1 text-[9.5px] md:text-[10px] font-black uppercase tracking-wider transition-all border-b-2 cursor-pointer ${isActive
+                    ? 'border-[#00E5FF] text-[#00E5FF] bg-[#287BFF]/10 shadow-[inset_0_-2px_10px_rgba(0,229,255,0.2)]'
+                    : 'border-transparent text-[#91A4C7] hover:text-white hover:bg-[#101A33]/30'
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{tab.label}</span>
@@ -1153,7 +1232,7 @@ function ConfiguratorContent() {
           </div>
 
           {/* Tab Content Body */}
-          <div className="p-6 space-y-6 overflow-y-auto max-h-[580px]">
+          <div className="p-4 md:p-6 space-y-5 md:space-y-6 overflow-y-auto md:max-h-[580px]">
 
             {/* ================================================================= */}
             {/* STEP 01 — CHOOSE YOUR ARTWORK (CURATED PRESETS) */}
@@ -1180,11 +1259,10 @@ function ConfiguratorContent() {
                       <div
                         key={preset.id}
                         onClick={() => handleLoadPreset(preset)}
-                        className={`group relative rounded-xl overflow-hidden border p-2 cursor-pointer transition-all duration-300 ${
-                          isSelected
-                            ? 'border-[#00E5FF] bg-[#287BFF]/15 shadow-[0_0_15px_rgba(0,229,255,0.3)]'
-                            : 'border-[#287BFF]/20 bg-[#101A33]/50 hover:border-[#287BFF]/60 hover:bg-[#101A33]'
-                        }`}
+                        className={`group relative rounded-xl overflow-hidden border p-2 cursor-pointer transition-all duration-300 ${isSelected
+                          ? 'border-[#00E5FF] bg-[#287BFF]/15 shadow-[0_0_15px_rgba(0,229,255,0.3)]'
+                          : 'border-[#287BFF]/20 bg-[#101A33]/50 hover:border-[#287BFF]/60 hover:bg-[#101A33]'
+                          }`}
                       >
                         <div className="relative aspect-[3/4] w-full rounded-lg overflow-hidden mb-2 bg-[#050816]">
                           <Image
@@ -1233,11 +1311,10 @@ function ConfiguratorContent() {
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
-                  className={`relative border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer group ${
-                    isDragOver
-                      ? 'border-[#00E5FF] bg-[#00E5FF]/10 shadow-[0_0_20px_rgba(0,229,255,0.3)]'
-                      : 'border-[#287BFF]/30 hover:border-[#00E5FF] bg-[#101A33]/40'
-                  }`}
+                  className={`relative border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer group ${isDragOver
+                    ? 'border-[#00E5FF] bg-[#00E5FF]/10 shadow-[0_0_20px_rgba(0,229,255,0.3)]'
+                    : 'border-[#287BFF]/30 hover:border-[#00E5FF] bg-[#101A33]/40'
+                    }`}
                 >
                   <input
                     type="file"
@@ -1246,7 +1323,7 @@ function ConfiguratorContent() {
                     disabled={isUploading}
                     className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                   />
-                  
+
                   <div className="space-y-3">
                     {isUploading ? (
                       <Loader2 className="w-10 h-10 text-[#00E5FF] animate-spin mx-auto" />
@@ -1278,6 +1355,33 @@ function ConfiguratorContent() {
                     </div>
                   )}
                 </div>
+
+                {/* Touch-Friendly Replace & Remove Uploaded Image Controls */}
+                {fabricCanvas &&
+                  fabricCanvas.getObjects().some((obj: any) => obj.type === 'image' || obj.type === 'image-element') && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#101A33] border border-[#287BFF]/35 hover:border-[#00E5FF] text-[10px] font-black uppercase tracking-wider text-[#B9F4FF] cursor-pointer active:scale-95 transition-all">
+                        <RefreshCw className="w-3.5 h-3.5 text-[#00E5FF]" />
+                        <span>Replace Image</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/jpg,image/webp"
+                          onChange={replaceUploadedImage}
+                          disabled={isUploading}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={removeUploadedImages}
+                        disabled={isUploading}
+                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-red-950/35 border border-red-800/50 hover:border-red-500 text-[10px] font-black uppercase tracking-wider text-red-300 cursor-pointer active:scale-95 transition-all disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Image</span>
+                      </button>
+                    </div>
+                  )}
 
                 {/* Fine Image Controls when Image is Active on Canvas */}
                 {activeObject && (activeObject.type === 'image' || activeObject.type === 'image-element') && (
@@ -1456,11 +1560,10 @@ function ConfiguratorContent() {
                         key={orient}
                         type="button"
                         onClick={() => setOrientation(orient)}
-                        className={`py-3 rounded-xl border text-xs font-black uppercase tracking-wider transition-all duration-300 cursor-pointer ${
-                          orientation === orient
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-white shadow-[0_0_15px_rgba(0,229,255,0.25)]'
-                            : 'border-[#287BFF]/20 bg-[#101A33]/40 text-[#91A4C7] hover:border-[#287BFF]/50 hover:text-white'
-                        }`}
+                        className={`py-3 rounded-xl border text-xs font-black uppercase tracking-wider transition-all duration-300 cursor-pointer ${orientation === orient
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-white shadow-[0_0_15px_rgba(0,229,255,0.25)]'
+                          : 'border-[#287BFF]/20 bg-[#101A33]/40 text-[#91A4C7] hover:border-[#287BFF]/50 hover:text-white'
+                          }`}
                       >
                         {orient === 'PORTRAIT' ? 'Portrait (Vertical)' : 'Landscape (Horizontal)'}
                       </button>
@@ -1483,11 +1586,10 @@ function ConfiguratorContent() {
                           key={size.name}
                           type="button"
                           onClick={() => setSizeName(size.name)}
-                          className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-300 ${
-                            isSelected
-                              ? 'border-[#00E5FF] bg-[#287BFF]/20 text-white shadow-[0_0_15px_rgba(0,229,255,0.25)]'
-                              : 'border-[#287BFF]/20 bg-[#101A33]/40 text-[#91A4C7] hover:border-[#287BFF]/50 hover:text-white'
-                          }`}
+                          className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-300 ${isSelected
+                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-white shadow-[0_0_15px_rgba(0,229,255,0.25)]'
+                            : 'border-[#287BFF]/20 bg-[#101A33]/40 text-[#91A4C7] hover:border-[#287BFF]/50 hover:text-white'
+                            }`}
                         >
                           <div className="flex justify-between items-center mb-1">
                             <span className="text-sm font-black text-white">{size.name}</span>
@@ -1602,22 +1704,20 @@ function ConfiguratorContent() {
                       <button
                         type="button"
                         onClick={toggleBold}
-                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                          activeObject.fontWeight === 'bold'
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
-                            : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
-                        }`}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${activeObject.fontWeight === 'bold'
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
+                          : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
+                          }`}
                       >
                         <Bold className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={toggleItalic}
-                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                          activeObject.fontStyle === 'italic'
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
-                            : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
-                        }`}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${activeObject.fontStyle === 'italic'
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
+                          : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
+                          }`}
                       >
                         <Italic className="w-3.5 h-3.5" />
                       </button>
@@ -1625,33 +1725,30 @@ function ConfiguratorContent() {
                       <button
                         type="button"
                         onClick={() => updateActiveText('textAlign', 'left')}
-                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                          activeObject.textAlign === 'left'
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
-                            : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
-                        }`}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${activeObject.textAlign === 'left'
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
+                          : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
+                          }`}
                       >
                         <AlignLeft className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => updateActiveText('textAlign', 'center')}
-                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                          activeObject.textAlign === 'center'
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
-                            : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
-                        }`}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${activeObject.textAlign === 'center'
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
+                          : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
+                          }`}
                       >
                         <AlignCenter className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => updateActiveText('textAlign', 'right')}
-                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                          activeObject.textAlign === 'right'
-                            ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
-                            : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
-                        }`}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${activeObject.textAlign === 'right'
+                          ? 'border-[#00E5FF] bg-[#287BFF]/20 text-[#00E5FF]'
+                          : 'border-[#287BFF]/20 text-[#91A4C7] hover:text-white'
+                          }`}
                       >
                         <AlignRight className="w-3.5 h-3.5" />
                       </button>
@@ -1682,9 +1779,8 @@ function ConfiguratorContent() {
                             key={c}
                             type="button"
                             onClick={() => updateActiveText('fill', c)}
-                            className={`w-6 h-6 rounded-full border cursor-pointer transition-all hover:scale-110 ${
-                              activeObject.fill === c ? 'border-white ring-2 ring-[#00E5FF]' : 'border-[#287BFF]/30'
-                            }`}
+                            className={`w-6 h-6 rounded-full border cursor-pointer transition-all hover:scale-110 ${activeObject.fill === c ? 'border-white ring-2 ring-[#00E5FF]' : 'border-[#287BFF]/30'
+                              }`}
                             style={{ backgroundColor: c }}
                           />
                         ))}
@@ -1767,7 +1863,7 @@ function ConfiguratorContent() {
           {/* CONTROL PANEL FOOTER: ORDER SUMMARY & ADD TO CART ACTION */}
           {/* ================================================================= */}
           <div className="bg-[#050816] p-6 border-t border-[#287BFF]/20 space-y-4">
-            
+
             {/* Blueprint Summary Details */}
             <div className="space-y-2 text-xs font-mono">
               <div className="flex justify-between text-[#91A4C7]">
@@ -1870,38 +1966,38 @@ function ConfiguratorContent() {
       </main>
 
       {/* ========================================================================= */}
-      {/* 3.D FLONATING PURCHASE BAR (STICKY BOTTOM ON SCROLL / MOBILE) */}
+      {/* 3.D FLOATING PURCHASE BAR (Docks above MobileBottomNav on mobile)         */}
       {/* ========================================================================= */}
       {showFloatingBar && (
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0A1024]/95 border-t border-[#287BFF]/40 backdrop-blur-xl p-3 sm:p-4 animate-fade-in shadow-2xl">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-12 rounded-lg bg-[#050816] border border-[#287BFF]/30 flex items-center justify-center text-[#00E5FF] shrink-0 overflow-hidden relative">
+        <div className="fixed bottom-[58px] md:bottom-0 inset-x-0 z-40 bg-[#0A1024]/95 border-t border-[#287BFF]/40 backdrop-blur-xl px-3.5 py-2.5 sm:p-4 animate-fade-in shadow-2xl">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2.5 md:gap-4">
+            <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+              <div className="hidden sm:flex w-10 h-12 rounded-lg bg-[#050816] border border-[#287BFF]/30 items-center justify-center text-[#00E5FF] shrink-0 overflow-hidden relative">
                 <ImageIcon className="w-5 h-5 opacity-60" />
               </div>
-              <div>
-                <div className="text-xs font-black uppercase text-white tracking-wider flex items-center gap-1.5">
-                  <span>Custom Poster Print</span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#287BFF]/20 text-[#00E5FF] text-[9px] font-mono font-bold">
+              <div className="min-w-0">
+                <div className="text-[11px] md:text-xs font-black uppercase text-white tracking-wider flex items-center gap-1.5 truncate">
+                  <span className="truncate">Custom Poster</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#287BFF]/20 text-[#00E5FF] text-[9px] font-mono font-bold shrink-0">
                     {sizeName}
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-[#91A4C7]">
+                <div className="text-[9.5px] md:text-[10px] font-mono text-[#91A4C7] truncate">
                   {orientation} • Qty: {quantity}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2.5 md:gap-4 shrink-0">
               <div className="text-right">
-                <div className="text-[9px] font-mono text-[#91A4C7] uppercase">Total</div>
-                <div className="text-lg font-black text-white">₹{priceBreakdown.total}</div>
+                <div className="text-[8.5px] md:text-[9px] font-mono text-[#91A4C7] uppercase">Total</div>
+                <div className="text-base md:text-lg font-black text-white leading-none">₹{priceBreakdown.total}</div>
               </div>
               <button
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isAddingToCart || isUploading}
-                className="px-5 py-2.5 rounded-xl font-black uppercase tracking-widest text-[11px] bg-gradient-to-r from-[#287BFF] to-[#00E5FF] text-[#050816] hover:shadow-[0_0_20px_rgba(0,229,255,0.4)] transition-all cursor-pointer flex items-center gap-1.5"
+                className="px-3.5 md:px-5 py-2.5 rounded-xl font-black uppercase tracking-wider md:tracking-widest text-[10px] md:text-[11px] bg-gradient-to-r from-[#287BFF] to-[#00E5FF] text-[#050816] hover:shadow-[0_0_20px_rgba(0,229,255,0.4)] transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>{isAddingToCart ? 'Rendering...' : 'Add to Cart'}</span>
@@ -1924,7 +2020,7 @@ function ConfiguratorContent() {
             <p className="text-xs text-[#91A4C7] leading-relaxed">
               Name this layout to easily reload it anytime from your studio profile library.
             </p>
-            
+
             <input
               type="text"
               placeholder="e.g. Cyberpunk Neon Grid"

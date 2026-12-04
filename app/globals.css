@@ -673,6 +673,99 @@ select:focus {
   opacity: 0;
 }
 
+/* ==========================================================================
+   9. Mobile-Scoped Utilities & Touch Interactions (<= 767px ONLY)
+   Desktop/Laptop (>= 768px) remains 100% unaffected.
+   ========================================================================== */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.mobile-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes mobile-drawer-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes mobile-sheet-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-mobile-drawer {
+  animation: mobile-drawer-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-mobile-sheet {
+  animation: mobile-sheet-up 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Ensure touch taps feel snappy without waiting for double-tap zoom */
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari auto-zoom when tapping mobile form inputs (< 16px triggers zoom) */
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Mobile card press micro-interaction */
+  .mobile-pressable {
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  }
+
+  .mobile-pressable:active {
+    transform: scale(0.975);
+  }
+}
+
 /* 3. Accessibility - Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
@@ -695,12 +788,18 @@ select:focus {
   .hellfire-ember,
   .hellfire-bubble,
   .turbulence-fire,
-  .animate-rise-ember {
+  .animate-rise-ember,
+  .animate-mobile-drawer,
+  .animate-mobile-sheet {
     animation: none !important;
     transform: none !important;
     transition: none !important;
     opacity: 1 !important;
     filter: none !important;
+  }
+
+  .mobile-carousel-track {
+    scroll-behavior: auto;
   }
 
   .hide-on-reduced-motion {

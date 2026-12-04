@@ -5,6 +5,7 @@ import { CartProvider } from '@/context/CartContext';
 import HellfireBackground from '@/components/HellfireBackground';
 import CursorTrail from '@/components/CursorTrail';
 import LoadingScreen from '@/components/LoadingScreen';
+import MobileBottomNav from '@/components/MobileBottomNav';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <CursorTrail />
       <LoadingScreen />
       {children}
+      <MobileBottomNav />
     </CartProvider>
   );
 }

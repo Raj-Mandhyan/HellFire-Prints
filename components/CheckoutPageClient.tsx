@@ -293,29 +293,29 @@ export default function CheckoutPageClient({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 md:space-y-8">
       {/* Title */}
-      <div className="border-b border-neutral-900 pb-6">
-        <h1 className="text-3xl font-black uppercase tracking-tight text-white leading-none">
+      <div className="border-b border-neutral-900 pb-4 md:pb-6">
+        <h1 className="text-2xl md:text-3xl font-black uppercase tracking-tight text-white leading-none">
           Secure <span className="text-[#C1121F] fiery-text-glow font-black">Checkout</span>
         </h1>
-        <p className="text-neutral-455 text-xs font-semibold tracking-wide mt-2">
-          Confirm your delivery address, payment method, and customized poster specifications.
+        <p className="text-neutral-455 text-[11px] md:text-xs font-semibold tracking-wide mt-1.5 md:mt-2">
+          Confirm your delivery address, payment method, and order items.
         </p>
       </div>
 
       {errorMsg && (
-        <div className="p-4 bg-red-950/20 border border-red-900 text-red-300 text-xs font-bold uppercase tracking-wider rounded-2xl flex items-center gap-3">
+        <div className="p-3.5 md:p-4 bg-red-950/20 border border-red-900 text-red-300 text-xs font-bold uppercase tracking-wider rounded-xl md:rounded-2xl flex items-center gap-3">
           <AlertCircle className="w-5 h-5 text-[#C1121F] flex-shrink-0" />
           {errorMsg}
         </div>
       )}
 
-      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-8 items-start">
         {/* Left Side: Shipping Addresses & Payment Method */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 md:space-y-6">
           <ScrollReveal fiery={false}>
-            <div className="bg-[#0F0F0F] border border-neutral-900 p-6 sm:p-8 rounded-3xl space-y-6 shadow-md relative overflow-hidden">
+            <div className="bg-[#0F0F0F] border border-neutral-900 p-4 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl space-y-4 md:space-y-6 shadow-md relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-[#C1121F]/5 blur-3xl pointer-events-none"></div>
               <h3 className="text-[10px] text-neutral-450 font-black uppercase tracking-widest border-b border-neutral-900 pb-3">
                 Shipping Address
@@ -392,6 +392,7 @@ export default function CheckoutPageClient({
                       <input
                         type="text"
                         id="name"
+                        autoComplete="name"
                         placeholder="John Doe"
                         required
                         value={newAddress.name}
@@ -410,6 +411,9 @@ export default function CheckoutPageClient({
                       <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
                       <input
                         type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        maxLength={15}
                         id="phone"
                         placeholder="9876543210"
                         required
@@ -429,6 +433,7 @@ export default function CheckoutPageClient({
                       <MapPin className="absolute left-4 top-4 w-4 h-4 text-neutral-500" />
                       <textarea
                         id="street"
+                        autoComplete="street-address"
                         placeholder="Flat No, Apartment Name, Street Name, Area"
                         required
                         rows={2}
@@ -449,6 +454,7 @@ export default function CheckoutPageClient({
                       <input
                         type="text"
                         id="city"
+                        autoComplete="address-level2"
                         placeholder="Bengaluru"
                         required
                         value={newAddress.city}
@@ -466,6 +472,7 @@ export default function CheckoutPageClient({
                     <input
                       type="text"
                       id="state"
+                      autoComplete="address-level1"
                       placeholder="Karnataka"
                       required
                       value={newAddress.state}
@@ -481,6 +488,9 @@ export default function CheckoutPageClient({
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={10}
                       id="postalCode"
                       placeholder="560001"
                       required
@@ -532,7 +542,7 @@ export default function CheckoutPageClient({
 
           {/* Payment Method Selection Card */}
           <ScrollReveal fiery={false}>
-            <div className="bg-[#0F0F0F] border border-neutral-900 p-6 sm:p-8 rounded-3xl space-y-6 shadow-md relative overflow-hidden">
+            <div className="bg-[#0F0F0F] border border-neutral-900 p-4 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl space-y-4 md:space-y-6 shadow-md relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-[#C1121F]/5 blur-3xl pointer-events-none"></div>
               <div className="flex items-center justify-between border-b border-neutral-900 pb-3">
                 <h3 className="text-[10px] text-neutral-450 font-black uppercase tracking-widest">
@@ -637,7 +647,7 @@ export default function CheckoutPageClient({
         {/* Right Side: Order Summary Review */}
         <div className="lg:col-span-4 space-y-6">
           <ScrollReveal fiery={false}>
-            <div className="bg-[#0F0F0F] border border-neutral-900 p-6 rounded-3xl space-y-6 shadow-md relative overflow-hidden">
+            <div className="bg-[#0F0F0F] border border-neutral-900 p-4 md:p-6 rounded-2xl md:rounded-3xl space-y-4 md:space-y-6 shadow-md relative overflow-hidden">
               <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-[#C1121F]/8 blur-3xl pointer-events-none" />
               <div className="flex items-center justify-between border-b border-neutral-900 pb-3">
                 <h3 className="text-[10px] text-neutral-450 font-black uppercase tracking-widest">
@@ -850,6 +860,44 @@ export default function CheckoutPageClient({
               </button>
             </div>
           </ScrollReveal>
+        </div>
+
+        {/* Mobile-Only Sticky Checkout Submit Bar (sits cleanly above MobileBottomNav) */}
+        <div className="md:hidden fixed bottom-[58px] inset-x-0 z-40 bg-[#0d0507]/95 backdrop-blur-xl border-t border-[#C1121F]/35 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(0,0,0,0.85)]">
+          <div className="flex items-center justify-between gap-2.5 max-w-md mx-auto">
+            <div className="min-w-0">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-neutral-400 block">
+                {paymentMethod === 'COD' ? 'COD Payable' : 'Online Total'}
+              </span>
+              <span className="text-base font-mono font-black text-white leading-none">
+                ₹{displayTotal.toFixed(0)}
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting || isVerifying || !isMinimumOrderMet}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] text-white font-black uppercase text-[10.5px] tracking-wider inline-flex items-center gap-1.5 shadow-md shadow-red-950/40 active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+            >
+              {isVerifying ? (
+                <span>Verifying...</span>
+              ) : isSubmitting ? (
+                <span>{paymentMethod === 'COD' ? 'Placing...' : 'Opening...'}</span>
+              ) : !isMinimumOrderMet ? (
+                <span>Add ₹{formattedShortfall} more</span>
+              ) : paymentMethod === 'COD' ? (
+                <>
+                  <Banknote className="w-3.5 h-3.5" />
+                  <span>Place COD</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Pay ₹{displayTotal.toFixed(0)}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </form>
     </div>

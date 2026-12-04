@@ -67,6 +67,8 @@ export default function SignupForm() {
             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
             <input
               type="email"
+              inputMode="email"
+              autoComplete="email"
               id="email"
               name="email"
               placeholder="name@example.com"

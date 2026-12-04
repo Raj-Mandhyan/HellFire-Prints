@@ -81,8 +81,90 @@ export default async function Home() {
       {/* Brand Navigation Header */}
       <Navbar />
 
-      {/* Hero / Cinematic Section (translucent subtle red atmosphere lets rising bubbles shine softly behind) */}
-      <section className="relative min-h-[90vh] flex items-center justify-center py-24 px-6 sm:px-12 border-b border-[#C1121F]/20 overflow-hidden bg-gradient-to-b from-[#1e060a]/65 via-[#0d0305]/45 to-transparent">
+      {/* =================================================================== */}
+      {/* DEDICATED COMPACT MOBILE HERO (< 768px ONLY)                        */}
+      {/* Preserves subtle red ambience + rising bubbles while saving space   */}
+      {/* =================================================================== */}
+      <section className="relative md:hidden pt-5 pb-5 px-3.5 border-b border-[#C1121F]/20 overflow-hidden bg-gradient-to-b from-[#1e060a]/65 via-[#0d0305]/40 to-transparent">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(193,18,31,0.16),transparent_68%)] pointer-events-none" />
+
+        <div className="relative space-y-3.5 text-left">
+          {/* Compact Brand Pill */}
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#160608]/85 border border-[#C1121F]/30 rounded-full text-[9.5px] font-extrabold text-[#FF4D4D] tracking-widest uppercase backdrop-blur-md">
+            <Flame className="w-3 h-3 text-[#C1121F] animate-pulse-fire shrink-0" />
+            <span>Posters &amp; Custom Apparel India</span>
+          </div>
+
+          {/* Compact High-Impact Heading */}
+          <div className="space-y-1.5">
+            <h1 className="text-[28px] min-[390px]:text-[32px] font-black tracking-tight leading-[1.04] text-white uppercase">
+              Fuel Your Walls.{' '}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#C1121F] via-[#FF4D4D] to-[#f77f00] fiery-text-glow block">
+                Ignite Your Style.
+              </span>
+            </h1>
+            <p className="text-neutral-300/90 text-[12px] font-medium leading-snug max-w-sm">
+              High-contrast wall posters &amp; custom-printed plain black T-Shirts and Hoodies.
+            </p>
+          </div>
+
+          {/* Immediate Primary + Secondary Studio CTAs */}
+          <div className="space-y-2 pt-0.5">
+            <a
+              href="#mobile-catalog"
+              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] text-white py-3 px-4 rounded-xl font-black tracking-wider uppercase text-[11px] shadow-lg shadow-red-950/35 active:scale-[0.98] transition-transform"
+            >
+              Shop Posters
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/custom-poster"
+                className="inline-flex items-center justify-center gap-1.5 bg-[#0a1226]/85 border border-[#287BFF]/40 text-sky-200 py-2.5 px-2.5 rounded-xl font-black tracking-wider uppercase text-[10px] active:scale-[0.97] transition-transform text-center"
+              >
+                <Sparkles className="w-3 h-3 text-[#00E5FF] shrink-0" />
+                <span className="truncate">Custom Poster</span>
+              </Link>
+
+              <Link
+                href="/merchandise"
+                className="inline-flex items-center justify-center gap-1.5 bg-[#140e24]/85 border border-violet-500/40 text-violet-200 py-2.5 px-2.5 rounded-xl font-black tracking-wider uppercase text-[10px] active:scale-[0.97] transition-transform text-center"
+              >
+                <Shirt className="w-3 h-3 text-violet-400 shrink-0" />
+                <span className="truncate">Tees &amp; Hoodies</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Compact Horizontal Category Quick Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none -mx-3.5 px-3.5 pt-1">
+            {[
+              { label: 'Gaming', icon: Monitor },
+              { label: 'Supercars', icon: Car },
+              { label: 'Movies', icon: Film },
+              { label: 'Bauhaus', icon: Compass },
+            ].map((chip) => {
+              const Icon = chip.icon;
+              return (
+                <Link
+                  key={chip.label}
+                  href={`/search?category=${encodeURIComponent(chip.label)}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#150709]/75 border border-[#C1121F]/20 text-[10px] font-black uppercase tracking-wider text-neutral-200 shrink-0 active:scale-95 transition-transform"
+                >
+                  <Icon className="w-3 h-3 text-[#C1121F]" />
+                  {chip.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* DESKTOP / LAPTOP HERO (>= 768px) — 100% UNCHANGED ORIGINAL          */}
+      {/* =================================================================== */}
+      <section className="hidden md:flex relative min-h-[90vh] items-center justify-center py-24 px-6 sm:px-12 border-b border-[#C1121F]/20 overflow-hidden bg-gradient-to-b from-[#1e060a]/65 via-[#0d0305]/45 to-transparent">
         {/* Subtle Crimson Atmospheric Radial Highlight */}
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(193,18,31,0.14),transparent_65%)] pointer-events-none" />
 
@@ -200,7 +282,94 @@ export default async function Home() {
 
         {/* Dedicated Homepage Merchandise Section: T-Shirts & Hoodies (Separate from Posters) */}
         {activeMerch.length > 0 && (
-          <section className="relative py-20 px-6 sm:px-10 border-t border-[#C1121F]/15">
+          <>
+            {/* Compact Mobile Merchandise Showcase (< 768px ONLY) */}
+            <section className="md:hidden relative py-6 px-3.5 border-t border-[#C1121F]/15">
+              <div className="rounded-2xl bg-gradient-to-br from-[#12121a]/95 via-[#0e0d15]/95 to-[#160e26]/95 border border-violet-500/25 p-4 shadow-xl relative overflow-hidden space-y-3.5">
+                <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-violet-600/15 blur-[80px] pointer-events-none" />
+
+                <div className="relative flex items-end justify-between gap-2">
+                  <div>
+                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-violet-300">
+                      <Sparkles className="w-3 h-3 text-violet-400" />
+                      Custom Apparel Studio
+                    </span>
+                    <h2 className="text-lg font-black uppercase tracking-tight text-white leading-tight mt-0.5">
+                      T-Shirts &amp; <span className="text-violet-400">Hoodies</span>
+                    </h2>
+                  </div>
+                  <Link
+                    href="/merchandise"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[10px] font-black uppercase tracking-wider shrink-0 active:scale-95"
+                  >
+                    Studio
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+
+                <div className="relative grid grid-cols-2 gap-2.5">
+                  {activeMerch.slice(0, 2).map((item) => {
+                    const lowestPricing = item.sizes.reduce(
+                      (best, s) => {
+                        const res = resolveMerchandiseSizePricing(
+                          s,
+                          pricingConfig.isFestivalPricingActive
+                        );
+                        if (!best || res.effectivePrice < best.effectivePrice) return res;
+                        return best;
+                      },
+                      null as ReturnType<typeof resolveMerchandiseSizePricing> | null
+                    );
+                    const queryType = item.type === 'HOODIE' ? 'hoodie' : 'tshirt';
+
+                    return (
+                      <Link
+                        key={item.id}
+                        href={`/merchandise?type=${queryType}`}
+                        className="rounded-xl bg-[#0f0f17]/95 border border-white/10 p-2.5 flex flex-col gap-2 mobile-pressable"
+                      >
+                        <div className="relative aspect-square w-full rounded-lg bg-[#111116] border border-white/8 overflow-hidden">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.frontMockupUrl}
+                            alt={item.name}
+                            loading="lazy"
+                            className="w-full h-full object-contain"
+                          />
+                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[8px] font-bold uppercase tracking-wider text-violet-200">
+                            Front &amp; Back
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-black uppercase tracking-tight text-white block line-clamp-1">
+                            {GARMENT_TYPE_LABELS[item.type]}
+                          </span>
+                          {lowestPricing && (
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-sm font-mono font-black text-white">
+                                ₹{lowestPricing.effectivePrice}
+                              </span>
+                              {lowestPricing.retailMrp > lowestPricing.effectivePrice && (
+                                <span className="text-[9.5px] font-mono text-neutral-500 line-through">
+                                  ₹{lowestPricing.retailMrp}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-violet-300">
+                            Customize
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Desktop / Laptop Merchandise Showcase (>= 768px) — 100% UNCHANGED ORIGINAL */}
+            <section className="hidden md:block relative py-20 px-6 sm:px-10 border-t border-[#C1121F]/15">
             <div className="max-w-7xl mx-auto">
               <div className="rounded-3xl bg-gradient-to-br from-[#12121a]/95 via-[#0e0d15]/95 to-[#150e24]/95 border border-violet-500/25 p-6 sm:p-10 shadow-2xl shadow-black/60 relative overflow-hidden">
                 {/* Subtle Violet Ambient Glow inside the Merchandise Showcase */}
@@ -314,6 +483,7 @@ export default async function Home() {
               </div>
             </div>
           </section>
+          </>
         )}
       </main>
 

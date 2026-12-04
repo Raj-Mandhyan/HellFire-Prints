@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 /**
  * Merge guest cart (identified by sessionToken) with the authenticated user's cart.
  * Executed server-side upon successful registration or login.
+ * Preserves custom posters and custom merchandise independently without overwriting
+ * or triggering unique constraint collisions on customPosterId / customMerchandiseId.
  */
 export async function mergeCarts(sessionToken: string, userId: string): Promise<void> {
   if (!sessionToken || !userId) return;
@@ -45,56 +47,64 @@ export async function mergeCarts(sessionToken: string, userId: string): Promise<
       return;
     }
 
-    // Case B: Guest has cart, user already has cart -> Merge items
+    // Case B: Guest has cart, user already has cart -> Merge items safely
     await prisma.$transaction(async (tx) => {
       for (const guestItem of guestCart.items) {
+        // Custom Posters & Custom Merchandise are ALWAYS independent items (unique FK).
+        // Move ownership directly by updating cartId so designs never collide or get lost.
+        if (guestItem.customPosterId || guestItem.customMerchandiseId) {
+          await tx.cartItem.update({
+            where: { id: guestItem.id },
+            data: { cartId: userCart.id },
+          });
+          continue;
+        }
+
+        // Standard catalog posters: match strictly on productId + variantId (both non-custom)
         const matchingUserItem = userCart.items.find(
           (uItem) =>
+            !uItem.customPosterId &&
+            !uItem.customMerchandiseId &&
             uItem.productId === guestItem.productId &&
-            uItem.variantId === guestItem.variantId &&
-            uItem.customPosterId === guestItem.customPosterId
+            uItem.variantId === guestItem.variantId
         );
 
         if (matchingUserItem) {
-          // Merge quantities
           let mergedQty = matchingUserItem.quantity + guestItem.quantity;
-
-          // Enforce stock availability if a variant exists
           if (guestItem.variant) {
             mergedQty = Math.min(mergedQty, guestItem.variant.stock);
           }
-
           if (mergedQty > 0) {
             await tx.cartItem.update({
               where: { id: matchingUserItem.id },
               data: { quantity: mergedQty },
             });
           }
+          await tx.cartItem.delete({
+            where: { id: guestItem.id },
+          });
         } else {
-          // Transfer guest item to user cart
           let transferQty = guestItem.quantity;
           if (guestItem.variant) {
             transferQty = Math.min(transferQty, guestItem.variant.stock);
           }
-
           if (transferQty > 0) {
-            await tx.cartItem.create({
+            await tx.cartItem.update({
+              where: { id: guestItem.id },
               data: {
                 cartId: userCart.id,
-                productId: guestItem.productId,
-                variantId: guestItem.variantId,
-                customPosterId: guestItem.customPosterId,
                 quantity: transferQty,
               },
+            });
+          } else {
+            await tx.cartItem.delete({
+              where: { id: guestItem.id },
             });
           }
         }
       }
 
-      // Cleanup guest cart records after successful merge to prevent orphaned duplicate carts
-      await tx.cartItem.deleteMany({
-        where: { cartId: guestCart.id },
-      });
+      // Delete the now-empty guest cart container
       await tx.cart.delete({
         where: { id: guestCart.id },
       });

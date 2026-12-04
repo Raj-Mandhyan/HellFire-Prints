@@ -529,27 +529,27 @@ export default function MerchandiseStudio({
         />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 pb-24 md:py-12 space-y-4 md:space-y-8">
         {/* Studio Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-violet-500/15 pb-6">
-          <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-950/50 border border-violet-500/30 text-[10px] font-black uppercase tracking-widest text-violet-300">
-              <Shirt className="w-3.5 h-3.5 text-violet-400" />
-              Hellfire Apparel Studio • Matte Black Collection
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 md:gap-6 border-b border-violet-500/15 pb-4 md:pb-6">
+          <div className="space-y-1.5 md:space-y-2.5">
+            <div className="inline-flex items-center gap-1.5 md:gap-2 px-3 md:px-3.5 py-1 md:py-1.5 rounded-full bg-violet-950/50 border border-violet-500/30 text-[9.5px] md:text-[10px] font-black uppercase tracking-widest text-violet-300">
+              <Shirt className="w-3 h-3 md:w-3.5 md:h-3.5 text-violet-400" />
+              Hellfire Apparel Studio • Matte Black
             </div>
-            <h1 className="text-3xl sm:text-5xl font-black uppercase tracking-tight text-white leading-none">
+            <h1 className="text-2xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white leading-none">
               T-SHIRTS &amp;{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-purple-400 to-fuchsia-400">
                 HOODIES
               </span>
             </h1>
-            <p className="text-xs sm:text-sm text-neutral-400 max-w-2xl font-medium leading-relaxed">
-              Customize plain matte black Half Sleeve T-Shirts and heavyweight Pullover Hoodies with your own Front and/or Back artwork. Drag, resize, and preview every detail in real time.
+            <p className="text-[11.5px] md:text-sm text-neutral-400 max-w-2xl font-medium leading-snug md:leading-relaxed">
+              Customize plain matte black Half Sleeve T-Shirts &amp; Pullover Hoodies with independent Front and Back artwork.
             </p>
           </div>
 
           {/* Garment Selector Pills */}
-          <div className="flex items-center gap-2.5 bg-[#12121A] p-1.5 rounded-2xl border border-violet-500/20 self-start lg:self-auto">
+          <div className="grid grid-cols-2 w-full md:w-auto md:flex items-center gap-1.5 md:gap-2.5 bg-[#12121A] p-1 md:p-1.5 rounded-xl md:rounded-2xl border border-violet-500/20 self-start lg:self-auto">
             {initialProducts.map((prod) => {
               const isSelected = prod.id === selectedProduct.id;
               return (
@@ -560,14 +560,14 @@ export default function MerchandiseStudio({
                     setSelectedProductId(prod.id);
                     setFeedback(null);
                   }}
-                  className={`px-4 sm:px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`px-3 md:px-5 py-2 md:py-2.5 rounded-lg md:rounded-xl text-[10.5px] md:text-[11px] font-black uppercase tracking-wider md:tracking-widest transition-all cursor-pointer flex items-center justify-center gap-1.5 md:gap-2 ${
                     isSelected
                       ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-950/50'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <Shirt className="w-3.5 h-3.5" />
-                  {GARMENT_TYPE_LABELS[prod.type]}
+                  <Shirt className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{GARMENT_TYPE_LABELS[prod.type]}</span>
                 </button>
               );
             })}
@@ -594,22 +594,23 @@ export default function MerchandiseStudio({
         )}
 
         {/* Main Studio Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-8 items-start">
           {/* LEFT COLUMN (7 cols): Interactive Black Garment Preview Canvas */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 space-y-3 md:space-y-5">
             {/* Front / Back Switcher + Print Guide Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12121A]/90 backdrop-blur-md border border-violet-500/20 rounded-2xl p-2.5">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 md:gap-3 bg-[#12121A]/90 backdrop-blur-md border border-violet-500/20 rounded-xl md:rounded-2xl p-1.5 md:p-2.5">
+              <div className="flex flex-1 md:flex-initial items-center gap-1.5 md:gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveSide('front')}
-                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`flex-1 md:flex-initial justify-center px-3 md:px-4 py-2 rounded-lg md:rounded-xl text-[11px] md:text-xs font-black uppercase tracking-wider md:tracking-widest transition-all cursor-pointer flex items-center gap-1.5 md:gap-2 ${
                     activeSide === 'front'
                       ? 'bg-violet-600 text-white shadow-md shadow-violet-950/50'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <span>Front Side</span>
+                  <span>Front</span>
+                  <span className="hidden md:inline">Side</span>
                   <span
                     className={`w-2 h-2 rounded-full ${
                       frontDesign ? 'bg-emerald-400' : 'bg-neutral-500'
@@ -619,13 +620,14 @@ export default function MerchandiseStudio({
                 <button
                   type="button"
                   onClick={() => setActiveSide('back')}
-                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`flex-1 md:flex-initial justify-center px-3 md:px-4 py-2 rounded-lg md:rounded-xl text-[11px] md:text-xs font-black uppercase tracking-wider md:tracking-widest transition-all cursor-pointer flex items-center gap-1.5 md:gap-2 ${
                     activeSide === 'back'
                       ? 'bg-violet-600 text-white shadow-md shadow-violet-950/50'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <span>Back Side</span>
+                  <span>Back</span>
+                  <span className="hidden md:inline">Side</span>
                   <span
                     className={`w-2 h-2 rounded-full ${
                       backDesign ? 'bg-emerald-400' : 'bg-neutral-500'
@@ -637,40 +639,42 @@ export default function MerchandiseStudio({
               <button
                 type="button"
                 onClick={() => setShowPrintGuide((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 md:px-3 py-2 rounded-lg md:rounded-xl text-[9.5px] md:text-[10px] font-bold uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer shrink-0"
               >
                 {showPrintGuide ? (
                   <>
                     <EyeOff className="w-3.5 h-3.5 text-violet-400" />
-                    Hide Print Guide
+                    <span className="hidden sm:inline">Hide Print Guide</span>
+                    <span className="sm:hidden">Guide</span>
                   </>
                 ) : (
                   <>
                     <Eye className="w-3.5 h-3.5 text-violet-400" />
-                    Show Print Guide
+                    <span className="hidden sm:inline">Show Print Guide</span>
+                    <span className="sm:hidden">Guide</span>
                   </>
                 )}
               </button>
             </div>
 
             {/* Interactive Mockup Canvas Stage */}
-            <div className="relative bg-[#111116] border border-violet-500/25 rounded-3xl overflow-hidden shadow-[0_25px_70px_rgba(0,0,0,0.65)]">
+            <div className="relative bg-[#111116] border border-violet-500/25 rounded-2xl md:rounded-3xl overflow-hidden shadow-[0_25px_70px_rgba(0,0,0,0.65)]">
               <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-violet-500/80 to-transparent z-20" />
 
               {/* Side Status Floating Pill */}
-              <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-md border border-violet-500/30 text-[10px] font-black uppercase tracking-widest text-violet-200">
+              <div className="absolute top-2.5 left-2.5 md:top-4 md:left-4 z-20 flex flex-wrap items-center gap-1.5 md:gap-2">
+                <span className="px-2.5 md:px-3 py-0.5 md:py-1 rounded-full bg-black/75 backdrop-blur-md border border-violet-500/30 text-[9px] md:text-[10px] font-black uppercase tracking-widest text-violet-200">
                   {activeSide === 'front' ? 'Front View' : 'Back View'} • Matte Black
                 </span>
                 {activeDesign && (
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-[9.5px] font-black uppercase tracking-wider text-emerald-300">
-                    Drag Artwork to Position
+                  <span className="px-2 md:px-2.5 py-0.5 md:py-1 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-[9px] md:text-[9.5px] font-black uppercase tracking-wider text-emerald-300">
+                    Drag to Position
                   </span>
                 )}
               </div>
 
               {/* Square 1:1 Studio Mockup Stage matching our 1024x1024 studio photographs */}
-              <div className="relative aspect-square w-full max-w-[640px] mx-auto select-none">
+              <div className="relative aspect-square w-full max-w-[330px] sm:max-w-[440px] md:max-w-[640px] mx-auto select-none">
                 {/* Base Plain Black Garment Photograph */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -743,7 +747,7 @@ export default function MerchandiseStudio({
             </div>
 
             {/* Dual-Side At-a-Glance Preview Strip */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-2.5 md:gap-4">
               {(['front', 'back'] as const).map((side) => {
                 const design = side === 'front' ? frontDesign : backDesign;
                 const mockup =
@@ -758,13 +762,13 @@ export default function MerchandiseStudio({
                     key={side}
                     type="button"
                     onClick={() => setActiveSide(side)}
-                    className={`flex items-center gap-4 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-2.5 md:gap-4 p-2.5 md:p-3.5 rounded-xl md:rounded-2xl border text-left transition-all cursor-pointer ${
                       isSelectedSide
                         ? 'bg-violet-950/35 border-violet-500/60 shadow-lg shadow-violet-950/30'
                         : 'bg-[#12121A] border-white/10 hover:border-violet-500/35'
                     }`}
                   >
-                    <div className="relative w-16 h-16 rounded-xl bg-[#111116] border border-white/10 overflow-hidden shrink-0">
+                    <div className="relative w-12 h-12 md:w-16 md:h-16 rounded-lg md:rounded-xl bg-[#111116] border border-white/10 overflow-hidden shrink-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={mockup}
@@ -820,9 +824,9 @@ export default function MerchandiseStudio({
           </div>
 
           {/* RIGHT COLUMN (5 cols): Independent Upload, Placement Controls, Sizes & Pricing */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 space-y-4 md:space-y-6">
             {/* 1. Independent Front & Back Artwork Upload Card */}
-            <div className="bg-[#12121A]/95 border border-violet-500/20 rounded-3xl p-6 space-y-5 shadow-xl">
+            <div className="bg-[#12121A]/95 border border-violet-500/20 rounded-2xl md:rounded-3xl p-4 md:p-6 space-y-4 md:space-y-5 shadow-xl">
               <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
                 <div className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-violet-400" />
@@ -875,7 +879,7 @@ export default function MerchandiseStudio({
                     ? frontFileInputRef.current?.click()
                     : backFileInputRef.current?.click()
                 }
-                className={`p-5 rounded-2xl border-2 border-dashed text-center cursor-pointer transition-all ${
+                className={`p-3.5 md:p-5 rounded-xl md:rounded-2xl border-2 border-dashed text-center cursor-pointer transition-all ${
                   isDragOverZone
                     ? 'border-violet-400 bg-violet-500/15'
                     : 'border-violet-500/30 bg-[#0D0D14] hover:border-violet-400/70 hover:bg-violet-950/20'
@@ -1069,7 +1073,7 @@ export default function MerchandiseStudio({
             </div>
 
             {/* 2. Product Details, Size Selector & Three-Tier Pricing Card */}
-            <div className="bg-[#12121A]/95 border border-violet-500/20 rounded-3xl p-6 space-y-5 shadow-xl">
+            <div className="bg-[#12121A]/95 border border-violet-500/20 rounded-2xl md:rounded-3xl p-4 md:p-6 space-y-4 md:space-y-5 shadow-xl">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-black uppercase tracking-widest text-violet-400">
@@ -1291,6 +1295,70 @@ export default function MerchandiseStudio({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile-Only Sticky Quick Order Bar (sits cleanly above MobileBottomNav) */}
+      <div className="md:hidden fixed bottom-[58px] inset-x-0 z-40 bg-[#0d0c16]/95 backdrop-blur-xl border-t border-violet-500/35 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
+        <div className="flex items-center justify-between gap-2.5 max-w-md mx-auto">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-base font-mono font-black text-white leading-none">
+                ₹{lineTotal}
+              </span>
+              {activePriceDetails && activePriceDetails.retailMrp > activePriceDetails.effectivePrice && (
+                <span className="text-[10px] font-mono text-neutral-500 line-through">
+                  ₹{activePriceDetails.retailMrp * quantity}
+                </span>
+              )}
+            </div>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-violet-300 block mt-0.5 truncate">
+              {selectedSizeRow?.sizeCode || 'M'} • Qty {quantity}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={
+                isSubmittingCart ||
+                isBuyingNow ||
+                !selectedSizeRow ||
+                selectedSizeRow.stock <= 0 ||
+                uploadingSide !== null
+              }
+              onClick={() => submitMerchandiseToCart(false)}
+              className={`px-3.5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-wider flex items-center gap-1.5 active:scale-95 transition-transform disabled:opacity-50 ${
+                addedSuccess
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-950/50'
+              }`}
+            >
+              {isSubmittingCart ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : addedSuccess ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <ShoppingBag className="w-3.5 h-3.5" />
+              )}
+              <span>{isSubmittingCart ? 'Saving' : addedSuccess ? 'Added' : 'Add'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={
+                isSubmittingCart ||
+                isBuyingNow ||
+                !selectedSizeRow ||
+                selectedSizeRow.stock <= 0 ||
+                uploadingSide !== null
+              }
+              onClick={() => submitMerchandiseToCart(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-white text-black font-black uppercase text-[10px] tracking-wider active:scale-95 transition-transform disabled:opacity-50"
+            >
+              {isBuyingNow ? '...' : 'Buy Now'}
+            </button>
           </div>
         </div>
       </div>

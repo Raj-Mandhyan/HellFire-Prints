@@ -5,8 +5,8 @@ import { Flame } from 'lucide-react';
 
 export default function Footer() {
   return (
-    <footer className="bg-neutral-950 border-t border-neutral-900/80 py-16 text-xs text-neutral-500 mt-auto select-none">
-      <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-4 gap-10 text-left">
+    <footer className="bg-neutral-950 border-t border-neutral-900/80 pt-10 pb-24 md:py-16 text-xs text-neutral-500 mt-auto select-none">
+      <div className="max-w-7xl mx-auto px-4 md:px-6 grid grid-cols-1 md:grid-cols-4 gap-7 md:gap-10 text-left">
         {/* Brand Column */}
         <div className="space-y-4 md:col-span-2">
           <Link href="/" className="flex items-center gap-2.5 group w-fit">

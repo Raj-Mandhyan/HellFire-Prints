@@ -9,7 +9,8 @@ export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) {
-      return NextResponse.json({ error: 'You must be logged in to view your designs.' }, { status: 401 });
+      // Gracefully return empty list for guest visitors to avoid unnecessary 401 console/network errors on studio load
+      return NextResponse.json({ success: true, authenticated: false, designs: [] });
     }
 
     const designs = await prisma.customPosterDesign.findMany({

@@ -11,6 +11,7 @@ import {
   StorePricingState,
 } from '@/lib/pricing';
 import { useCart } from '@/context/CartContext';
+import MobilePosterCarousels from './MobilePosterCarousels';
 
 type ProductWithRelations = Prisma.ProductGetPayload<{
   include: {
@@ -394,7 +395,17 @@ export default function ProductCatalog({
   }, [products, selectedCategory, searchQuery, sortBy, isFestivalActive, activeConfig.sizePricingDefaults]);
 
   return (
-    <section id="catalog" className="max-w-7xl mx-auto px-6 py-14 space-y-10 scroll-mt-10">
+    <>
+      {/* Dedicated Mobile Horizontal Poster Carousel Browsing (< 768px ONLY) */}
+      <div className="block md:hidden">
+        <MobilePosterCarousels
+          products={products}
+          initialPricingConfig={initialPricingConfig}
+        />
+      </div>
+
+      {/* Desktop / Laptop Original Vertical Grid & Reveal (>= 768px) — 100% UNCHANGED */}
+      <section id="catalog" className="hidden md:block max-w-7xl mx-auto px-6 py-14 space-y-10 scroll-mt-10">
       {/* Title */}
       <ScrollReveal>
         <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-neutral-900 pb-6 gap-4">
@@ -497,5 +508,6 @@ export default function ProductCatalog({
         </div>
       )}
     </section>
+    </>
   );
 }

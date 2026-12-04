@@ -204,7 +204,7 @@ export default async function CheckoutPage() {
     <div className="min-h-screen bg-transparent text-white flex flex-col font-sans selection:bg-[#C1121F] selection:text-white">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-12">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 pt-5 pb-24 md:px-6 md:py-12">
         <CheckoutPageClient
           savedAddresses={savedAddresses}
           calculations={orderCalculations}

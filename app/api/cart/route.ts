@@ -430,6 +430,26 @@ export async function POST(req: NextRequest) {
       customMerchandiseId = createdMerch.id;
       finalProductId = null;
     } else if (customPoster) {
+      // Enforce permanent persisted HTTPS URLs for custom poster previews & artwork (never blob: or data:)
+      if (!isValidPersistedDesignUrl(customPoster.imageUrl)) {
+        return NextResponse.json(
+          { error: 'Custom poster artwork must finish uploading before adding to cart. Please try again.' },
+          { status: 400 }
+        );
+      }
+      if (customPoster.configuration) {
+        const configStr =
+          typeof customPoster.configuration === 'string'
+            ? customPoster.configuration
+            : JSON.stringify(customPoster.configuration);
+        if (configStr.includes('blob:') || configStr.includes('"src":"data:')) {
+          return NextResponse.json(
+            { error: 'Your uploaded artwork is still syncing to secure storage. Please wait a moment and try again.' },
+            { status: 400 }
+          );
+        }
+      }
+
       let baseProduct = await prisma.product.findUnique({
         where: { slug: 'custom-poster' },
       });
@@ -718,10 +738,14 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    await prisma.cartItem.update({
-      where: { id: cartItemId },
+    const updated = await prisma.cartItem.updateMany({
+      where: { id: cartItemId, cartId: cart.id },
       data: { quantity },
     });
+
+    if (updated.count === 0) {
+      return NextResponse.json({ error: 'Cart item no longer exists.' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

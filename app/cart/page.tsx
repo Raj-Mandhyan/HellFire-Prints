@@ -123,23 +123,24 @@ export default function CartPage() {
       {/* Navbar */}
       <Navbar />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-12 space-y-8">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3.5 pt-5 pb-24 md:px-6 md:py-12 space-y-5 md:space-y-8">
         {/* Header */}
-        <div className="border-b border-neutral-900 pb-6 flex items-center justify-between">
+        <div className="border-b border-neutral-900 pb-4 md:pb-6 flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-3xl font-black uppercase tracking-tight text-white leading-none">
+            <h1 className="text-2xl md:text-3xl font-black uppercase tracking-tight text-white leading-none">
               Your <span className="text-[#C1121F] fiery-text-glow font-black">Cart</span>
             </h1>
-            <p className="text-neutral-400 mt-2 text-xs font-semibold tracking-wide">
-              Review your poster selections and proceed to secure checkout.
+            <p className="text-neutral-400 mt-1.5 md:mt-2 text-[11px] md:text-xs font-semibold tracking-wide">
+              Review your selections and proceed to secure checkout.
             </p>
           </div>
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-neutral-400 hover:text-white transition-colors group"
+            className="inline-flex items-center gap-1.5 md:gap-2 text-[10.5px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-neutral-400 hover:text-white transition-colors group shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform duration-300" />
-            Continue shopping
+            <ArrowLeft className="w-3.5 h-3.5 md:w-4 md:h-4 group-hover:-translate-x-1 transition-transform duration-300" />
+            <span className="hidden sm:inline">Continue shopping</span>
+            <span className="sm:hidden">Shop</span>
           </Link>
         </div>
 
@@ -186,13 +187,13 @@ export default function CartPage() {
                       return (
                         <div
                           key={item.id}
-                          className={`flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#0F0F0F] p-5.5 rounded-3xl border border-neutral-900 gap-4 transition-all duration-300 shadow-sm hover:border-[#C1121F]/40 ${
+                          className={`flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#0F0F0F] p-3.5 md:p-5.5 rounded-2xl md:rounded-3xl border border-neutral-900 gap-3 md:gap-4 transition-all duration-300 shadow-sm hover:border-[#C1121F]/40 ${
                             updatingItemId === item.id ? 'opacity-40 pointer-events-none' : ''
                           }`}
                         >
                           {/* Left: Poster Details */}
-                          <div className="flex items-center gap-4.5">
-                            <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-neutral-950 border border-neutral-900 flex-shrink-0 shadow-md">
+                          <div className="flex items-center gap-3 md:gap-4.5 min-w-0 w-full sm:w-auto">
+                            <div className="relative w-14 h-[70px] md:w-16 md:h-20 rounded-xl overflow-hidden bg-neutral-950 border border-neutral-900 flex-shrink-0 shadow-md">
                               <Image
                                 src={item.productImage}
                                 alt={item.productName}
@@ -304,7 +305,7 @@ export default function CartPage() {
                           </div>
 
                           {/* Right: Quantity controls & pricing */}
-                          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-6 sm:gap-8 border-t sm:border-t-0 border-neutral-900/60 pt-4 sm:pt-0">
+                          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-8 border-t sm:border-t-0 border-neutral-900/60 pt-3 sm:pt-0">
                             {/* Quantity Selector */}
                             <div className="flex items-center bg-neutral-950 border border-neutral-900 rounded-2xl overflow-hidden shadow-inner">
                               <button
@@ -364,7 +365,7 @@ export default function CartPage() {
               <ScrollReveal fiery={false}>
                 <div className="space-y-6">
                   {/* Order Calculations Summary */}
-                  <div className="bg-[#0F0F0F] p-6 sm:p-8 border border-neutral-900 rounded-3xl space-y-5 shadow-md relative overflow-hidden">
+                  <div className="bg-[#0F0F0F] p-4 sm:p-6 md:p-8 border border-neutral-900 rounded-2xl md:rounded-3xl space-y-4 md:space-y-5 shadow-md relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-24 h-24 rounded-full bg-[#C1121F]/5 blur-2xl pointer-events-none"></div>
                     <div className="flex items-center justify-between border-b border-neutral-900 pb-3">
                       <h3 className="text-[10px] text-neutral-400 font-black uppercase tracking-widest">
@@ -572,6 +573,43 @@ export default function CartPage() {
           </div>
         )}
       </main>
+
+      {/* Mobile-Only Sticky Checkout Bar (sits cleanly above MobileBottomNav) */}
+      {!isLoading && cart.items.length > 0 && (
+        <div className="md:hidden fixed bottom-[58px] inset-x-0 z-40 bg-[#0d0507]/95 backdrop-blur-xl border-t border-[#C1121F]/30 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(0,0,0,0.8)]">
+          <div className="flex items-center justify-between gap-3 max-w-md mx-auto">
+            <div className="min-w-0">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-neutral-400 block">
+                Total Payable
+              </span>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-base font-mono font-black text-white leading-none">
+                  ₹{cart.total.toFixed(2)}
+                </span>
+                {mrpSavings > 0 && (
+                  <span className="text-[9.5px] font-mono font-bold text-emerald-400 truncate">
+                    Save ₹{mrpSavings.toFixed(0)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {isMinimumOrderMet ? (
+              <Link
+                href="/checkout"
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] text-white font-black uppercase text-[10.5px] tracking-wider inline-flex items-center gap-1.5 shadow-md shadow-red-950/40 active:scale-95 shrink-0"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                Checkout
+              </Link>
+            ) : (
+              <span className="px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 text-[9.5px] font-black uppercase text-neutral-400 shrink-0">
+                Add ₹{formattedShortfall} more
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <Footer />

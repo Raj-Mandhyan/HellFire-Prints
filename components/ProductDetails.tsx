@@ -485,25 +485,26 @@ export default function ProductDetails({
   const existingReview = eligibility?.existingReview;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-5 md:space-y-10 pb-20 md:pb-0">
       {/* Breadcrumbs / Back button */}
-      <div className="flex items-center justify-between border-b border-neutral-900 pb-5">
+      <div className="flex items-center justify-between border-b border-neutral-900 pb-3 md:pb-5 gap-2">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-white transition-colors group"
+          className="inline-flex items-center gap-1.5 md:gap-2 text-[11px] md:text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-white transition-colors group"
         >
-          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform duration-350" />
-          Back to storefront
+          <ArrowLeft className="w-3.5 h-3.5 md:w-4 md:h-4 group-hover:-translate-x-1 transition-transform duration-350" />
+          Back
+          <span className="hidden md:inline"> to storefront</span>
         </Link>
-        <span className="text-[10px] font-mono uppercase bg-neutral-950 border border-neutral-900 text-neutral-400 px-3.5 py-1.5 rounded-full tracking-widest shadow-sm">
+        <span className="text-[9.5px] md:text-[10px] font-mono uppercase bg-neutral-950 border border-neutral-900 text-neutral-400 px-2.5 py-1 md:px-3.5 md:py-1.5 rounded-full tracking-widest shadow-sm truncate max-w-[180px] md:max-w-none">
           SKU: {selectedVariant?.SKU || product.SKU}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-12 items-start">
         {/* Left Side: Product Gallery */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="relative aspect-[3/4] w-full bg-neutral-950 border border-neutral-900 rounded-3xl overflow-hidden shadow-2xl shadow-black/90">
+        <div className="lg:col-span-7 space-y-3 md:space-y-6">
+          <div className="relative aspect-[3/4] w-full max-w-[320px] sm:max-w-[400px] md:max-w-none mx-auto bg-neutral-950 border border-neutral-900 rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl shadow-black/90">
             {images.map((img, idx) => (
               <div
                 key={img.id || idx}
@@ -573,11 +574,11 @@ export default function ProductDetails({
                     onClick={() => setActiveImageIndex(idx)}
                     className="flex flex-col items-center gap-2 cursor-pointer group flex-shrink-0"
                   >
-                    <div className={`relative w-20 h-24 rounded-2xl border-2 overflow-hidden bg-neutral-950 transition-all duration-300 ${activeImageIndex === idx ? 'border-[#C1121F] shadow-lg shadow-red-950/20' : 'border-neutral-900 group-hover:border-neutral-700'
+                    <div className={`relative w-14 h-16 md:w-20 md:h-24 rounded-xl md:rounded-2xl border-2 overflow-hidden bg-neutral-950 transition-all duration-300 ${activeImageIndex === idx ? 'border-[#C1121F] shadow-lg shadow-red-950/20' : 'border-neutral-900 group-hover:border-neutral-700'
                       }`}>
                       <Image src={img.url} alt={label} fill sizes="80px" className="object-cover" />
                     </div>
-                    <span className={`text-[9px] uppercase font-black tracking-widest transition-colors duration-300 ${activeImageIndex === idx ? 'text-[#FF4D4D]' : 'text-neutral-500 group-hover:text-neutral-350'
+                    <span className={`text-[8.5px] md:text-[9px] uppercase font-black tracking-widest transition-colors duration-300 ${activeImageIndex === idx ? 'text-[#FF4D4D]' : 'text-neutral-500 group-hover:text-neutral-350'
                       }`}>
                       {label}
                     </span>
@@ -589,13 +590,13 @@ export default function ProductDetails({
         </div>
 
         {/* Right Side: Product Customizer & Details */}
-        <div className="lg:col-span-5 space-y-7 bg-[#0F0F0F] p-6 sm:p-8 rounded-3xl border border-neutral-900 shadow-xl relative overflow-hidden">
+        <div className="lg:col-span-5 space-y-5 md:space-y-7 bg-[#0F0F0F] p-4 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl border border-neutral-900 shadow-xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-36 h-36 rounded-full bg-[#C1121F]/8 blur-3xl pointer-events-none" />
 
           {/* Header Info */}
-          <div className="space-y-3">
+          <div className="space-y-2 md:space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[#FF4D4D] font-black uppercase tracking-widest block">
+              <span className="text-[11px] md:text-xs text-[#FF4D4D] font-black uppercase tracking-widest block">
                 {product.category?.name || 'Catalog'}
               </span>
               {isFestivalActive && activeSizePricing.festivalSavings > 0 && (
@@ -605,7 +606,7 @@ export default function ProductDetails({
                 </span>
               )}
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black uppercase text-white tracking-tight leading-none">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase text-white tracking-tight leading-tight md:leading-none">
               {product.title}
             </h1>
 
@@ -1238,6 +1239,51 @@ export default function ProductDetails({
           </div>
         </ScrollReveal>
       </section>
+
+      {/* Mobile-Only Sticky Quick Purchase Bar (sits cleanly above MobileBottomNav) */}
+      <div className="md:hidden fixed bottom-[58px] inset-x-0 z-40 bg-[#0d0507]/95 backdrop-blur-xl border-t border-[#C1121F]/30 px-3.5 py-2.5 shadow-[0_-6px_24px_rgba(0,0,0,0.75)]">
+        <div className="flex items-center justify-between gap-2.5 max-w-md mx-auto">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-base font-mono font-black text-white leading-none">
+                ₹{activeSizePricing.effectivePrice * quantity}
+              </span>
+              {activeSizePricing.retailMrp > activeSizePricing.effectivePrice && (
+                <span className="text-[10px] font-mono text-neutral-500 line-through">
+                  ₹{activeSizePricing.retailMrp * quantity}
+                </span>
+              )}
+            </div>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-neutral-400 block mt-0.5 truncate">
+              {activeSizePricing.sizeName} • Qty {quantity}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isAdding || isJustAdded || !selectedVariant || selectedVariant.stock <= 0}
+              className={`px-3.5 py-2.5 rounded-xl font-black uppercase text-[10px] tracking-wider flex items-center gap-1.5 active:scale-95 transition-transform disabled:opacity-50 ${
+                isJustAdded
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-gradient-to-r from-[#C1121F] to-[#FF4D4D] text-white shadow-md shadow-red-950/30'
+              }`}
+            >
+              {isJustAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
+              {isAdding ? 'Adding' : isJustAdded ? 'Added' : 'Add'}
+            </button>
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              disabled={isBuying || !selectedVariant || selectedVariant.stock <= 0}
+              className="px-3.5 py-2.5 rounded-xl bg-white text-black font-black uppercase text-[10px] tracking-wider active:scale-95 transition-transform disabled:opacity-50"
+            >
+              {isBuying ? '...' : 'Buy Now'}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
