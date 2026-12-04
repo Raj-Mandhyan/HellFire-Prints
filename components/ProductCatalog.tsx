@@ -10,6 +10,7 @@ import {
   getVariantPricing,
   StorePricingState,
 } from '@/lib/pricing';
+import { getCategoryContextualLine } from '@/lib/marketing';
 import { useCart } from '@/context/CartContext';
 import MobilePosterCarousels from './MobilePosterCarousels';
 
@@ -414,7 +415,9 @@ export default function ProductCatalog({
               EXPLORE THE <span className="text-[#C1121F] fiery-text-glow font-black">COLLECTION</span>
             </h2>
             <p className="text-neutral-450 text-xs sm:text-sm font-semibold tracking-wide">
-              Premium high-contrast posters crafted for heavy-duty setups.
+              {selectedCategory === 'All'
+                ? 'Find your vibe. Pick your poster. Make it yours.'
+                : getCategoryContextualLine(selectedCategory)}
             </p>
           </div>
 

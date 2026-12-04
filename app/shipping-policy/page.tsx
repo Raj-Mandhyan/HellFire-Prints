@@ -1,14 +1,19 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-import { Truck, Calendar } from 'lucide-react';
+import { Truck, Calendar, MapPin } from 'lucide-react';
+import { getStoreMarketingConfig } from '@/lib/marketing-server';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Shipping Policy | Hellfire Prints',
-  description: 'Shipping Policy for Hellfire Prints, outlining order processing, custom print production times, shipping rates, and delivery estimates across India.',
+  description: 'Shipping Policy for Hellfire Prints, outlining IIEST Shibpur campus delivery eligibility, order processing, and delivery support.',
 };
 
-export default function ShippingPolicy() {
+export default async function ShippingPolicy() {
+  const marketing = await getStoreMarketingConfig();
+  const delivery = marketing.delivery;
   return (
     <div className="min-h-screen bg-transparent text-[#F5F5F5] flex flex-col font-sans selection:bg-[#C1121F] selection:text-white overflow-x-hidden">
       {/* Brand Navigation Header */}
@@ -37,7 +42,21 @@ export default function ShippingPolicy() {
         </div>
 
         {/* Content Panel */}
-        <div className="premium-glass p-8 sm:p-12 rounded-3xl space-y-8 text-neutral-300 leading-relaxed text-sm sm:text-base border border-neutral-900 shadow-2xl">
+        <div className="premium-glass p-6 sm:p-12 rounded-3xl space-y-8 text-neutral-300 leading-relaxed text-sm sm:text-base border border-neutral-900 shadow-2xl">
+
+          {delivery.campusOnlyEnabled && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#1a070a]/90 border border-[#C1121F]/45 flex items-start gap-3">
+              <MapPin className="w-5 h-5 text-[#FF4D4D] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                  {delivery.announcementHeadline}
+                </p>
+                <p className="text-xs text-neutral-300 leading-relaxed">
+                  {delivery.announcementSubtext} (Campus PIN: {delivery.allowedPincodes.join(', ')})
+                </p>
+              </div>
+            </div>
+          )}
           
           <section className="space-y-3">
             <h2 className="text-lg font-black uppercase tracking-wider text-white border-b border-neutral-900 pb-2">
@@ -108,11 +127,19 @@ export default function ShippingPolicy() {
             <h2 className="text-lg font-black uppercase tracking-wider text-white border-b border-neutral-900 pb-2">
               5. Delivery Locations
             </h2>
-            <p>
-              We ship to serviceable pincodes throughout India. If our delivery partners are unable to service a specific remote region, 
-              we will contact you within 24 hours of checkout to arrange alternative shipping routes or issue a full refund. 
-              We do not support international shipping at this time.
-            </p>
+            {delivery.campusOnlyEnabled ? (
+              <p>
+                <strong className="text-white">{delivery.announcementHeadline}</strong>{' '}
+                {delivery.announcementSubtext} Orders submitted for PIN codes outside{' '}
+                <strong className="text-white">{delivery.allowedPincodes.join(', ')}</strong> or non-campus addresses cannot be processed at this time.
+              </p>
+            ) : (
+              <p>
+                We ship to serviceable pincodes throughout India. If our delivery partners are unable to service a specific remote region,
+                we will contact you within 24 hours of checkout to arrange alternative shipping routes or issue a full refund.
+                We do not support international shipping at this time.
+              </p>
+            )}
           </section>
 
           <section className="space-y-3">

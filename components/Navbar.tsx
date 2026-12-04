@@ -20,11 +20,13 @@ import {
   Shield,
   LogIn,
   Layers,
+  MapPin,
 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import UpdatesStrip from '@/components/UpdatesStrip';
 import { MINIMUM_ORDER_VALUE } from '@/lib/pricing';
+import { DEFAULT_STORE_MARKETING_STATE, StoreMarketingState } from '@/lib/marketing';
 
 const MOBILE_DRAWER_CATEGORIES = [
   { label: 'Gaming', query: 'Gaming' },
@@ -54,6 +56,26 @@ export default function Navbar() {
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
+  const [marketingConfig, setMarketingConfig] = useState<StoreMarketingState>(
+    DEFAULT_STORE_MARKETING_STATE
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/marketing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.config) {
+          setMarketingConfig(data.config);
+        }
+      })
+      .catch(() => {
+        // Fallback to default marketing state
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSearchClick = () => {
     if (showSearch) {
@@ -153,9 +175,16 @@ export default function Navbar() {
         }`}
       >
         <UpdatesStrip
-          updates={[
-            `Orders will be placed for a minimum total of ₹${MINIMUM_ORDER_VALUE}. Below which, no orders will be accepted.`,
-          ]}
+          updates={
+            marketingConfig.delivery.campusOnlyEnabled
+              ? [
+                  marketingConfig.delivery.announcementHeadline,
+                  `Orders will be placed for a minimum total of ₹${MINIMUM_ORDER_VALUE}. Below which, no orders will be accepted.`,
+                ]
+              : [
+                  `Orders will be placed for a minimum total of ₹${MINIMUM_ORDER_VALUE}. Below which, no orders will be accepted.`,
+                ]
+          }
           variant="top-notice"
         />
 
@@ -840,6 +869,25 @@ export default function Navbar() {
                   </Link>
                 )}
               </div>
+
+              {/* IIEST Shibpur Campus Delivery Notice */}
+              {marketingConfig.delivery.campusOnlyEnabled && (
+                <Link
+                  href="/shipping-policy"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                  className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 text-left"
+                >
+                  <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-200 leading-snug">
+                      {marketingConfig.delivery.announcementHeadline}
+                    </p>
+                    <p className="text-[9.5px] text-neutral-400 leading-snug">
+                      Hostels, Halls &amp; Campus • PIN {marketingConfig.delivery.allowedPincodes.join(', ')}
+                    </p>
+                  </div>
+                </Link>
+              )}
 
               {/* Support & Policies */}
               <div className="pt-2 border-t border-white/8">

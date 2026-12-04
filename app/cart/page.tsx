@@ -5,15 +5,36 @@ import Footer from '@/components/Footer';
 import Link from 'next/link';
 import Image from '@/components/SafeImage';
 import { useCart } from '@/context/CartContext';
-import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, AlertCircle, Tag, Check, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, AlertCircle, Tag, Check, Sparkles, MapPin } from 'lucide-react';
+import { useState, useEffect } from 'react';
 import ScrollReveal from '@/components/ScrollReveal';
 import { MINIMUM_ORDER_VALUE } from '@/lib/pricing';
+import { DEFAULT_STORE_MARKETING_STATE, StoreMarketingState } from '@/lib/marketing';
 
 export default function CartPage() {
   const { cart, updateQuantity, removeFromCart, isLoading, refreshCart } = useCart();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
+  const [marketingConfig, setMarketingConfig] = useState<StoreMarketingState>(
+    DEFAULT_STORE_MARKETING_STATE
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/marketing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.config) {
+          setMarketingConfig(data.config);
+        }
+      })
+      .catch(() => {
+        // Fallback to DEFAULT_STORE_MARKETING_STATE
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Coupon Form States
   const [couponCodeInput, setCouponCodeInput] = useState('');
@@ -131,7 +152,7 @@ export default function CartPage() {
               Your <span className="text-[#C1121F] fiery-text-glow font-black">Cart</span>
             </h1>
             <p className="text-neutral-400 mt-1.5 md:mt-2 text-[11px] md:text-xs font-semibold tracking-wide">
-              Review your selections and proceed to secure checkout.
+              {marketingConfig.sectionTaglines.cartCheckoutNote}
             </p>
           </div>
           <Link
@@ -460,6 +481,16 @@ export default function CartPage() {
                       <div className="p-3 bg-emerald-950/25 border border-emerald-800/40 rounded-xl flex items-center gap-2 text-[10px] font-bold text-emerald-300 uppercase tracking-wider">
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span>Minimum Order Value (₹{MINIMUM_ORDER_VALUE}) Satisfied</span>
+                      </div>
+                    )}
+
+                    {/* Campus Delivery Notice (Minimal & Non-Distracting) */}
+                    {marketingConfig.delivery.campusOnlyEnabled && (
+                      <div className="p-3 bg-amber-950/20 border border-amber-500/30 rounded-xl flex items-start gap-2 text-[10px] text-amber-200 leading-snug">
+                        <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                        <span className="font-bold uppercase tracking-wider">
+                          {marketingConfig.delivery.announcementHeadline}
+                        </span>
                       </div>
                     )}
 

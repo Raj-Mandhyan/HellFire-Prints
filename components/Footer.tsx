@@ -1,9 +1,32 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Flame } from 'lucide-react';
+import { Flame, MapPin } from 'lucide-react';
+import { DEFAULT_STORE_MARKETING_STATE, StoreMarketingState } from '@/lib/marketing';
 
 export default function Footer() {
+  const [marketingConfig, setMarketingConfig] = useState<StoreMarketingState>(
+    DEFAULT_STORE_MARKETING_STATE
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/marketing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.config) {
+          setMarketingConfig(data.config);
+        }
+      })
+      .catch(() => {
+        // Fallback to default marketing state
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <footer className="bg-neutral-950 border-t border-neutral-900/80 pt-10 pb-24 md:py-16 text-xs text-neutral-500 mt-auto select-none">
       <div className="max-w-7xl mx-auto px-4 md:px-6 grid grid-cols-1 md:grid-cols-4 gap-7 md:gap-10 text-left">
@@ -17,9 +40,29 @@ export default function Footer() {
               HELLFIRE <span className="text-[#C1121F]">PRINTS</span>
             </span>
           </Link>
-          <p className="text-neutral-450 text-[11px] leading-relaxed max-w-sm">
-            Premium high-contrast poster art crafted for gamers, car enthusiasts, anime fans, movie buffs, and collectors. Rebuild your environment with high-definition cinematic art prints.
+          <p className="text-white/90 text-xs font-bold tracking-wide max-w-md">
+            {marketingConfig.sectionTaglines.footerStatement}
           </p>
+          <p className="text-neutral-450 text-[11px] leading-relaxed max-w-sm">
+            Premium high-contrast poster art &amp; custom apparel crafted for anime fans, gamers, movie buffs, car enthusiasts, and creators.
+          </p>
+
+          {marketingConfig.delivery.campusOnlyEnabled && (
+            <Link
+              href="/shipping-policy"
+              className="inline-flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-950/25 border border-amber-500/35 hover:border-amber-400/60 transition-colors max-w-md"
+            >
+              <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-[10px] font-black uppercase tracking-widest text-amber-200 leading-snug">
+                  {marketingConfig.delivery.announcementHeadline}
+                </p>
+                <p className="text-[10px] text-neutral-400 font-medium leading-snug">
+                  {marketingConfig.delivery.announcementSubtext}
+                </p>
+              </div>
+            </Link>
+          )}
         </div>
 
         {/* Shop Column */}

@@ -9,6 +9,7 @@ import CheckoutPageClient from '@/components/CheckoutPageClient';
 import { calculateCartTotal } from '@/lib/discounts';
 import { getSizePricing, getVariantPricing } from '@/lib/pricing';
 import { getStorePricingConfig } from '@/lib/pricing-server';
+import { getStoreMarketingConfig } from '@/lib/marketing-server';
 import { GARMENT_TYPE_LABELS, GarmentType, resolveMerchandiseSizePricing } from '@/lib/merchandise';
 
 export const dynamic = 'force-dynamic';
@@ -84,7 +85,10 @@ export default async function CheckoutPage() {
   }
 
   // Pre-calculate server-side prices snapshot & calculate discounts breakdown using authoritative StorePricingConfig
-  const pricingConfig = await getStorePricingConfig();
+  const [pricingConfig, marketingConfig] = await Promise.all([
+    getStorePricingConfig(),
+    getStoreMarketingConfig(),
+  ]);
   const { isFestivalPricingActive, festivalLabel, sizePricingDefaults } = pricingConfig;
   const breakdown = await calculateCartTotal(cart.id, undefined, pricingConfig);
 
@@ -208,6 +212,7 @@ export default async function CheckoutPage() {
         <CheckoutPageClient
           savedAddresses={savedAddresses}
           calculations={orderCalculations}
+          marketingConfig={marketingConfig}
         />
       </main>
 

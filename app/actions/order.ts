@@ -18,6 +18,8 @@ import {
   resolveMerchandiseSizePricing,
 } from '@/lib/merchandise';
 import { sendOrderAdminNotification } from '@/lib/email';
+import { getStoreMarketingConfig } from '@/lib/marketing-server';
+import { validateCampusDeliveryEligibility } from '@/lib/marketing';
 
 const FORBIDDEN_CLIENT_PRICE_FIELDS = [
   'price',
@@ -224,6 +226,26 @@ export async function initiatePaymentAction(
         return { error: 'Please enter a valid postal/zip code.' };
       }
 
+      // Authoritative Server-Side Campus Delivery Eligibility Check (IIEST Shibpur)
+      const marketingCfgForNewAddr = await getStoreMarketingConfig();
+      const newAddrEligibility = validateCampusDeliveryEligibility(
+        {
+          street: trimmedStreet,
+          city: trimmedCity,
+          state: trimmedState,
+          postalCode: trimmedPostalCode,
+          country: trimmedCountry,
+        },
+        marketingCfgForNewAddr.delivery
+      );
+      if (!newAddrEligibility.eligible) {
+        return {
+          error:
+            newAddrEligibility.error ||
+            'Delivery is currently available inside IIEST Shibpur campus only.',
+        };
+      }
+
       const savedAddress = await prisma.address.create({
         data: {
           userId: user.id,
@@ -250,6 +272,20 @@ export async function initiatePaymentAction(
 
     if (!targetAddress) {
       return { error: 'Shipping address not found.' };
+    }
+
+    // Authoritative Server-Side Campus Delivery Eligibility Check for Selected / Resolved Address
+    const marketingConfig = await getStoreMarketingConfig();
+    const addressEligibility = validateCampusDeliveryEligibility(
+      targetAddress,
+      marketingConfig.delivery
+    );
+    if (!addressEligibility.eligible) {
+      return {
+        error:
+          addressEligibility.error ||
+          'Delivery is currently available inside IIEST Shibpur campus only.',
+      };
     }
 
     const shippingAddressSnapshot = {
@@ -570,6 +606,26 @@ export async function placeCodOrderAction(
         return { error: 'Please enter a valid postal/zip code.' };
       }
 
+      // Authoritative Server-Side Campus Delivery Eligibility Check (IIEST Shibpur)
+      const marketingCfgForNewAddr = await getStoreMarketingConfig();
+      const newAddrEligibility = validateCampusDeliveryEligibility(
+        {
+          street: trimmedStreet,
+          city: trimmedCity,
+          state: trimmedState,
+          postalCode: trimmedPostalCode,
+          country: trimmedCountry,
+        },
+        marketingCfgForNewAddr.delivery
+      );
+      if (!newAddrEligibility.eligible) {
+        return {
+          error:
+            newAddrEligibility.error ||
+            'Delivery is currently available inside IIEST Shibpur campus only.',
+        };
+      }
+
       const savedAddress = await prisma.address.create({
         data: {
           userId: user.id,
@@ -596,6 +652,20 @@ export async function placeCodOrderAction(
 
     if (!targetAddress) {
       return { error: 'Shipping address not found.' };
+    }
+
+    // Authoritative Server-Side Campus Delivery Eligibility Check for Selected / Resolved Address
+    const marketingConfig = await getStoreMarketingConfig();
+    const addressEligibility = validateCampusDeliveryEligibility(
+      targetAddress,
+      marketingConfig.delivery
+    );
+    if (!addressEligibility.eligible) {
+      return {
+        error:
+          addressEligibility.error ||
+          'Delivery is currently available inside IIEST Shibpur campus only.',
+      };
     }
 
     const shippingAddressSnapshot = {

@@ -12,6 +12,14 @@ import ScrollReveal from '@/components/ScrollReveal';
 import { getStorePricingConfig } from '@/lib/pricing-server';
 import { getMerchandiseCatalog } from '@/lib/merchandise-server';
 import { GARMENT_TYPE_LABELS, resolveMerchandiseSizePricing } from '@/lib/merchandise';
+import { getStoreMarketingConfig } from '@/lib/marketing-server';
+import {
+  AffordabilityAndStoryStrip,
+  CampusDeliveryStrip,
+  HellfireFamilySection,
+  KitKatBreakCampaign,
+  ReturningFamilyGreeting,
+} from '@/components/HomepageMarketingSections';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,15 +42,38 @@ type ProductWithRelations = Prisma.ProductGetPayload<{
 }>;
 
 export default async function Home() {
-  const [user, pricingConfig, merchandiseCatalog] = await Promise.all([
+  const [user, pricingConfig, marketingConfig, merchandiseCatalog] = await Promise.all([
     getCurrentUser(),
     getStorePricingConfig(),
+    getStoreMarketingConfig(),
     getMerchandiseCatalog({ includeInactive: false, includeDisabledSizes: false }).catch(() => ({
       products: [],
       pricingConfig: null,
     })),
   ]);
   const isAdmin = user?.role === 'ADMIN';
+  const completedOrdersCount = user
+    ? await prisma.order
+        .count({
+          where: {
+            userId: user.id,
+            orderStatus: { not: 'CANCELLED' },
+          },
+        })
+        .catch(() => 0)
+    : 0;
+
+  // Compute lowest live poster price from authoritative StorePricingConfig (for KitKat & Affordability honesty)
+  const lowestPosterPrice = (() => {
+    const defaults = pricingConfig.sizePricingDefaults;
+    const candidates = Object.values(defaults).map((tier) =>
+      pricingConfig.isFestivalPricingActive
+        ? tier.festivalSellingPrice
+        : tier.baseSellingPrice
+    );
+    const minPrice = Math.min(...candidates.filter((n) => Number.isFinite(n) && n > 0));
+    return Number.isFinite(minPrice) ? minPrice : 7;
+  })();
   let products: ProductWithRelations[] = [];
   let errorMsg: string | null = null;
 
@@ -267,6 +298,24 @@ export default async function Home() {
         <UpdatesStrip updates={COMPANY_UPDATES} />
       </ScrollReveal>
 
+      {/* Compact IIEST Shibpur Delivery Announcement Strip */}
+      <CampusDeliveryStrip delivery={marketingConfig.delivery} />
+
+      {/* Returning Customer Personalized Family Greeting (backed by real order history) */}
+      {user?.name && (
+        <ReturningFamilyGreeting
+          userName={user.name}
+          completedOrdersCount={completedOrdersCount}
+          familySection={marketingConfig.familySection}
+        />
+      )}
+
+      {/* Affordability + Emotional Brand Statement Pair */}
+      <AffordabilityAndStoryStrip
+        marketing={marketingConfig}
+        lowestPosterPrice={lowestPosterPrice}
+      />
+
       {/* Main Catalog / Content */}
       <main className="flex-1 bg-transparent relative">
         <div className="absolute inset-0 bg-[radial-gradient(rgba(193,18,31,0.025)_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" />
@@ -279,6 +328,12 @@ export default async function Home() {
         ) : (
           <ProductCatalog products={products} initialPricingConfig={pricingConfig} />
         )}
+
+        {/* KitKat-Inspired Everyday Price Campaign (guarded by actual poster price) */}
+        <KitKatBreakCampaign
+          campaign={marketingConfig.kitkatCampaign}
+          lowestPosterPrice={lowestPosterPrice}
+        />
 
         {/* Dedicated Homepage Merchandise Section: T-Shirts & Hoodies (Separate from Posters) */}
         {activeMerch.length > 0 && (
@@ -485,6 +540,9 @@ export default async function Home() {
           </section>
           </>
         )}
+
+        {/* Dedicated Hellfire Prints Family & Customer Appreciation Section */}
+        <HellfireFamilySection familySection={marketingConfig.familySection} />
       </main>
 
       {/* Footer */}

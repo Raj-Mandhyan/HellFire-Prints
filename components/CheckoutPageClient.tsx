@@ -8,6 +8,11 @@ import { initiatePaymentAction, placeCodOrderAction, verifyPaymentAction } from 
 import { MapPin, User, Phone, Map, AlertCircle, ShoppingBag, Plus, Check, CreditCard, Banknote, ShieldCheck, Truck, Sparkles } from 'lucide-react';
 import ScrollReveal from './ScrollReveal';
 import { MINIMUM_ORDER_VALUE } from '@/lib/pricing';
+import {
+  DEFAULT_STORE_MARKETING_STATE,
+  StoreMarketingState,
+  validateCampusDeliveryEligibility,
+} from '@/lib/marketing';
 
 interface SavedAddress {
   id: string;
@@ -41,6 +46,7 @@ interface CartSummaryItem {
 
 interface CheckoutPageClientProps {
   savedAddresses: SavedAddress[];
+  marketingConfig?: StoreMarketingState;
   calculations: {
     items: CartSummaryItem[];
     retailMrpSubtotal?: number;
@@ -60,8 +66,14 @@ interface CheckoutPageClientProps {
 
 export default function CheckoutPageClient({
   savedAddresses,
+  marketingConfig = DEFAULT_STORE_MARKETING_STATE,
   calculations,
 }: CheckoutPageClientProps) {
+  const deliveryConfig = marketingConfig.delivery;
+  const isCampusOnly = deliveryConfig.campusOnlyEnabled;
+  const firstEligibleSaved = savedAddresses.find(
+    (addr) => validateCampusDeliveryEligibility(addr, deliveryConfig).eligible
+  );
   const router = useRouter();
   const { refreshCart, triggerOrderConfirmed } = useCart();
   const hasTriggeredRef = React.useRef(false);
@@ -84,22 +96,22 @@ export default function CheckoutPageClient({
     calculations.mrpSavings ??
     Math.max(0, (calculations.retailMrpSubtotal ?? computedSubtotal) - displayTotal);
 
-  // Address selection state
+  // Address selection state (auto-select eligible campus address or open campus address form)
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
-    savedAddresses[0]?.id || ''
+    firstEligibleSaved?.id || savedAddresses[0]?.id || ''
   );
   const [showNewAddressForm, setShowNewAddressForm] = useState<boolean>(
-    savedAddresses.length === 0
+    savedAddresses.length === 0 || (isCampusOnly && !firstEligibleSaved)
   );
 
-  // New address form state
+  // New address form state (prefilled with IIEST Shibpur defaults when campus-only delivery is active)
   const [newAddress, setNewAddress] = useState({
     name: '',
     phone: '',
     street: '',
-    city: '',
-    state: '',
-    postalCode: '',
+    city: isCampusOnly ? 'Howrah (IIEST Shibpur)' : '',
+    state: isCampusOnly ? 'West Bengal' : '',
+    postalCode: isCampusOnly ? deliveryConfig.allowedPincodes[0] || '711103' : '',
     country: 'India',
   });
 
@@ -130,7 +142,7 @@ export default function CheckoutPageClient({
     });
   };
 
-  // Validate form inputs
+  // Validate form inputs (including IIEST Shibpur campus delivery eligibility)
   const validateAddress = () => {
     if (!isMinimumOrderMet) {
       return `Minimum order value is ₹${MINIMUM_ORDER_VALUE}. Add ₹${formattedShortfall} more to place your order.`;
@@ -139,12 +151,32 @@ export default function CheckoutPageClient({
       const { name, phone, street, city, state, postalCode } = newAddress;
       if (!name || name.trim().length < 2) return 'Please enter a valid full name.';
       if (!phone || phone.trim().length < 10) return 'Please enter a valid 10-digit phone number.';
-      if (!street || street.trim().length < 5) return 'Please enter a valid street address.';
+      if (!street || street.trim().length < 5) {
+        return isCampusOnly
+          ? 'Please enter your IIEST Shibpur Hostel / Hall / Quarter / Department & Room number.'
+          : 'Please enter a valid street address.';
+      }
       if (!city || city.trim().length < 2) return 'Please enter a valid city.';
       if (!state || state.trim().length < 2) return 'Please enter a valid state.';
       if (!postalCode || postalCode.trim().length < 5) return 'Please enter a valid postal/PIN code.';
+
+      const campusCheck = validateCampusDeliveryEligibility(newAddress, deliveryConfig);
+      if (!campusCheck.eligible) {
+        return campusCheck.error || 'Delivery is currently available inside IIEST Shibpur only.';
+      }
     } else if (!selectedAddressId) {
       return 'Please select a shipping address.';
+    } else {
+      const selectedAddr = savedAddresses.find((a) => a.id === selectedAddressId);
+      if (selectedAddr) {
+        const campusCheck = validateCampusDeliveryEligibility(selectedAddr, deliveryConfig);
+        if (!campusCheck.eligible) {
+          return (
+            campusCheck.error ||
+            'Selected saved address is outside IIEST Shibpur. Please add a campus address.'
+          );
+        }
+      }
     }
     return null;
   };
@@ -300,9 +332,26 @@ export default function CheckoutPageClient({
           Secure <span className="text-[#C1121F] fiery-text-glow font-black">Checkout</span>
         </h1>
         <p className="text-neutral-455 text-[11px] md:text-xs font-semibold tracking-wide mt-1.5 md:mt-2">
-          Confirm your delivery address, payment method, and order items.
+          {marketingConfig.sectionTaglines.cartCheckoutNote}
         </p>
       </div>
+
+      {/* Prominent IIEST Shibpur Campus Delivery Eligibility Notice */}
+      {isCampusOnly && (
+        <div className="p-3.5 md:p-4 bg-[#18070a]/90 border border-[#C1121F]/45 rounded-2xl flex items-start gap-3 shadow-md">
+          <div className="p-2 rounded-xl bg-[#C1121F]/20 border border-[#C1121F]/35 text-[#FF4D4D] shrink-0">
+            <MapPin className="w-4 h-4" />
+          </div>
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-[11px] md:text-xs font-black uppercase tracking-wider text-white">
+              {deliveryConfig.announcementHeadline}
+            </p>
+            <p className="text-[11px] text-neutral-300 leading-relaxed">
+              {deliveryConfig.checkoutHelperText}
+            </p>
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-3.5 md:p-4 bg-red-950/20 border border-red-900 text-red-300 text-xs font-bold uppercase tracking-wider rounded-xl md:rounded-2xl flex items-center gap-3">
@@ -325,30 +374,45 @@ export default function CheckoutPageClient({
               {savedAddresses.length > 0 && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {savedAddresses.map((addr) => (
+                    {savedAddresses.map((addr) => {
+                      const addrEligibility = validateCampusDeliveryEligibility(addr, deliveryConfig);
+                      const isIneligible = isCampusOnly && !addrEligibility.eligible;
+                      return (
                       <button
                         key={addr.id}
                         type="button"
                         onClick={() => {
                           setSelectedAddressId(addr.id);
                           setShowNewAddressForm(false);
+                          setErrorMsg(
+                            isIneligible
+                              ? addrEligibility.error ||
+                                  'This saved address is outside IIEST Shibpur. Please add a campus address.'
+                              : null
+                          );
                         }}
-                        className={`p-5 rounded-2xl border text-left cursor-pointer transition-all duration-300 flex flex-col justify-between h-40 shadow-sm active:scale-98 ${
-                          selectedAddressId === addr.id && !showNewAddressForm
-                            ? 'border-[#C1121F] bg-[#C1121F]/10 text-white shadow-lg shadow-red-950/20'
-                            : 'border-neutral-900 bg-neutral-950/45 text-neutral-400 hover:border-neutral-750'
+                        className={`p-4 md:p-5 rounded-2xl border text-left cursor-pointer transition-all duration-300 flex flex-col justify-between min-h-[130px] md:h-40 shadow-sm active:scale-98 ${
+                          isIneligible
+                            ? 'border-amber-900/60 bg-neutral-950/35 text-neutral-500 opacity-75'
+                            : selectedAddressId === addr.id && !showNewAddressForm
+                              ? 'border-[#C1121F] bg-[#C1121F]/10 text-white shadow-lg shadow-red-950/20'
+                              : 'border-neutral-900 bg-neutral-950/45 text-neutral-400 hover:border-neutral-750'
                         }`}
                       >
-                        <div className="space-y-2.5 w-full">
-                          <div className="flex items-center justify-between w-full">
-                            <span className="font-extrabold text-xs uppercase text-white truncate max-w-[80%] tracking-wider">
+                        <div className="space-y-2 w-full">
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <span className="font-extrabold text-xs uppercase text-white truncate max-w-[75%] tracking-wider">
                               {addr.name}
                             </span>
-                            {selectedAddressId === addr.id && !showNewAddressForm && (
+                            {isIneligible ? (
+                              <span className="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-700/50 text-amber-300 shrink-0">
+                                Outside Campus
+                              </span>
+                            ) : selectedAddressId === addr.id && !showNewAddressForm ? (
                               <span className="bg-[#C1121F] text-white p-0.5 rounded-full shadow">
                                 <Check className="w-3 h-3" />
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <p className="text-[10px] font-semibold line-clamp-2 leading-relaxed text-neutral-400">{addr.street}</p>
                           <p className="text-[10px] font-semibold text-neutral-500">{addr.city}, {addr.state} - {addr.postalCode}</p>
@@ -358,7 +422,8 @@ export default function CheckoutPageClient({
                           {addr.phone}
                         </div>
                       </button>
-                    ))}
+                      );
+                    })}
 
                     {/* Add New Address Option Card */}
                     <button
@@ -424,17 +489,23 @@ export default function CheckoutPageClient({
                     </div>
                   </div>
 
-                  {/* Street Address */}
+                  {/* Street / Campus Address */}
                   <div className="space-y-1.5 sm:col-span-2">
                     <label htmlFor="street" className="text-[10px] text-neutral-455 font-black uppercase tracking-widest block">
-                      Street Address (Line 1 & 2)
+                      {isCampusOnly
+                        ? 'IIEST Shibpur Campus Address (Hostel / Hall / Dept & Room No.)'
+                        : 'Street Address (Line 1 & 2)'}
                     </label>
                     <div className="relative">
                       <MapPin className="absolute left-4 top-4 w-4 h-4 text-neutral-500" />
                       <textarea
                         id="street"
                         autoComplete="street-address"
-                        placeholder="Flat No, Apartment Name, Street Name, Area"
+                        placeholder={
+                          isCampusOnly
+                            ? 'e.g. Richardson Hall, Room 214, IIEST Shibpur'
+                            : 'Flat No, Apartment Name, Street Name, Area'
+                        }
                         required
                         rows={2}
                         value={newAddress.street}

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Prisma } from '@prisma/client';
 import { getVariantPricing, StorePricingState } from '@/lib/pricing';
+import { getCategoryContextualLine } from '@/lib/marketing';
 import { useCart } from '@/context/CartContext';
 
 export type CatalogProductWithRelations = Prisma.ProductGetPayload<{
@@ -288,6 +289,11 @@ function CategoryCarouselRow({
           </Link>
         </div>
       </div>
+
+      {/* Subtle Contextual Category Personality Line */}
+      <p className="px-3.5 -mt-1.5 text-[10.5px] text-neutral-400 font-medium leading-snug line-clamp-1">
+        {getCategoryContextualLine(categoryName)}
+      </p>
 
       {/* Horizontal Carousel Stage with Subtle Edge Arrow Overlay */}
       <div className="relative">

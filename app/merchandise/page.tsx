@@ -3,6 +3,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import MerchandiseStudio from '@/components/MerchandiseStudio';
 import { getMerchandiseCatalog } from '@/lib/merchandise-server';
+import { getStoreMarketingConfig } from '@/lib/marketing-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +14,13 @@ export const metadata = {
 };
 
 export default async function MerchandisePage() {
-  const { products, pricingConfig } = await getMerchandiseCatalog({
-    includeInactive: false,
-    includeDisabledSizes: false,
-  });
+  const [{ products, pricingConfig }, marketingConfig] = await Promise.all([
+    getMerchandiseCatalog({
+      includeInactive: false,
+      includeDisabledSizes: false,
+    }),
+    getStoreMarketingConfig(),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#09090D] text-[#F5F5F5] flex flex-col font-sans selection:bg-violet-600 selection:text-white overflow-x-hidden">
@@ -32,6 +36,7 @@ export default async function MerchandisePage() {
           <MerchandiseStudio
             initialProducts={products}
             initialPricingConfig={pricingConfig}
+            marketingConfig={marketingConfig}
           />
         </Suspense>
       </main>

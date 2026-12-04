@@ -21,6 +21,10 @@ import {
   GarmentType,
   isValidMockupUrl,
 } from '@/lib/merchandise';
+import {
+  normalizeStoreMarketingState,
+  StoreMarketingState,
+} from '@/lib/marketing';
 
 // Helper to validate and normalize slug
 async function generateUniqueSlug(title: string, currentProductId?: string): Promise<string> {
@@ -1198,5 +1202,53 @@ export async function createMerchandiseProductAction(input: {
     console.error('Create merchandise product error:', error);
     const message = error instanceof Error ? error.message : String(error);
     return { error: message || 'Failed to create merchandise product.' };
+  }
+}
+
+/**
+ * Server Action: Update Store Marketing Copy, Campaigns & IIEST Shibpur Delivery Rules (Admin Only)
+ */
+export async function updateMarketingConfigAction(input: StoreMarketingState) {
+  try {
+    const admin = await requireAdmin();
+    const normalized = normalizeStoreMarketingState(input);
+    const { updatedAt: _omitUpdatedAt, ...configPayload } = normalized;
+    void _omitUpdatedAt;
+
+    await prisma.storeMarketingConfig.upsert({
+      where: { id: 'default' },
+      update: {
+        config: configPayload as unknown as object,
+        updatedBy: admin.email || admin.id,
+      },
+      create: {
+        id: 'default',
+        config: configPayload as unknown as object,
+        updatedBy: admin.email || admin.id,
+      },
+    });
+
+    try {
+      revalidatePath('/', 'layout');
+      revalidatePath('/');
+      revalidatePath('/cart');
+      revalidatePath('/checkout');
+      revalidatePath('/custom-poster');
+      revalidatePath('/merchandise');
+      revalidatePath('/shipping-policy');
+      revalidatePath('/admin/marketing');
+    } catch {
+      // Safe fallback outside Next.js request lifecycle
+    }
+
+    return {
+      success: true,
+      config: normalized,
+      message: 'Marketing copy & campus delivery settings updated successfully.',
+    };
+  } catch (error: unknown) {
+    console.error('Update marketing config error:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: message || 'Failed to update marketing configuration.' };
   }
 }

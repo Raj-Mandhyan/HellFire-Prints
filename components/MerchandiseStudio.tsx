@@ -34,6 +34,7 @@ import {
   resolveMerchandiseSizePricing,
 } from '@/lib/merchandise';
 import { StorePricingState, MINIMUM_ORDER_VALUE } from '@/lib/pricing';
+import { DEFAULT_STORE_MARKETING_STATE, StoreMarketingState } from '@/lib/marketing';
 
 interface SideDesignState {
   url: string;
@@ -45,6 +46,7 @@ interface SideDesignState {
 interface MerchandiseStudioProps {
   initialProducts: MerchandiseProductDTO[];
   initialPricingConfig: StorePricingState;
+  marketingConfig?: StoreMarketingState;
 }
 
 /**
@@ -135,6 +137,7 @@ async function generateAndUploadCompositePreview(
 export default function MerchandiseStudio({
   initialProducts,
   initialPricingConfig,
+  marketingConfig = DEFAULT_STORE_MARKETING_STATE,
 }: MerchandiseStudioProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -543,7 +546,11 @@ export default function MerchandiseStudio({
                 HOODIES
               </span>
             </h1>
-            <p className="text-[11.5px] md:text-sm text-neutral-400 max-w-2xl font-medium leading-snug md:leading-relaxed">
+            <p className="text-xs md:text-sm font-bold text-violet-200 tracking-wide">
+              {marketingConfig.sectionTaglines.merchandiseHeadline}
+            </p>
+            <p className="text-[11.5px] md:text-xs text-neutral-400 max-w-2xl font-medium leading-snug md:leading-relaxed">
+              {marketingConfig.sectionTaglines.merchandiseSubtext}{' '}
               Customize plain matte black Half Sleeve T-Shirts &amp; Pullover Hoodies with independent Front and Back artwork.
             </p>
           </div>

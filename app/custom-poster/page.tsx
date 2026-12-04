@@ -24,6 +24,7 @@ import {
 } from '@/lib/customPosterPricing';
 import PosterSizeReference from '@/components/PosterSizeReference';
 import CyberCursorTrail from '@/components/CyberCursorTrail';
+import { DEFAULT_STORE_MARKETING_STATE, StoreMarketingState } from '@/lib/marketing';
 
 // Custom fonts loaded dynamically
 const AVAILABLE_FONTS = ['Outfit', 'Cinzel', 'Anton', 'Montserrat', 'Special Elite'];
@@ -88,6 +89,26 @@ function ConfiguratorContent() {
   // Builder configurations (strictly frameless standalone posters)
   const [sizeName, setSizeName] = useState<string>('A4');
   const [paperType, setPaperType] = useState<string>('Matte');
+  const [marketingConfig, setMarketingConfig] = useState<StoreMarketingState>(
+    DEFAULT_STORE_MARKETING_STATE
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/marketing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.config) {
+          setMarketingConfig(data.config);
+        }
+      })
+      .catch(() => {
+        // Fallback to DEFAULT_STORE_MARKETING_STATE
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [orientation, setOrientation] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
   const [quantity, setQuantity] = useState<number>(1);
   const [viewMode, setViewMode] = useState<'canvas' | 'gallery'>('canvas');
@@ -981,9 +1002,12 @@ function ConfiguratorContent() {
         </h1>
 
         {/* Supporting Copy */}
-        <p className="max-w-2xl mx-auto text-xs sm:text-sm md:text-base text-[#91A4C7] leading-relaxed mb-4 md:mb-8">
-          Transform your digital artwork, photos, and cybernetic visions into physical museum-grade wall posters.
-          <span className="hidden sm:inline"> Printed with ultra-density pigment inks on archival 300 GSM heavy-stock paper.</span>
+        <p className="max-w-2xl mx-auto text-xs sm:text-sm md:text-base font-bold text-[#B9F4FF] tracking-wide mb-1.5">
+          {marketingConfig.sectionTaglines.customPosterHeadline}
+        </p>
+        <p className="max-w-2xl mx-auto text-xs sm:text-sm text-[#91A4C7] leading-relaxed mb-4 md:mb-8">
+          {marketingConfig.sectionTaglines.customPosterSubtext}{' '}
+          <span className="hidden sm:inline">Printed with ultra-density pigment inks on archival 300 GSM heavy-stock paper.</span>
         </p>
 
         {/* Readiness Metric Strip */}
